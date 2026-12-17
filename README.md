@@ -1,10 +1,19 @@
 # DiffLens
 
-An open source, privacy-first diff checker that runs entirely in your browser.
-Compare two texts side by side — no data ever leaves your device.
+DiffLens is a browser-based diff checker for comparing text, code, and images.
+Review edits side by side, merge text changes, or export a patch or report.
+
+[Open DiffLens](https://s4daharu.github.io/Diff-Lens/)
+
+Paste two text snippets or drop in files, then select **Compare**. For visual
+changes, switch to **Image** and choose two PNG, JPEG, or WebP files.
+
+Comparisons run in your browser; DiffLens does not upload your inputs. Draft
+text and preferences stay in local browser storage, and saved comparisons live
+in IndexedDB in that browser profile. Clear the site's data on a shared device.
 
 Built with React, TypeScript and [jsdiff](https://github.com/kpdecker/jsdiff),
-with all diff computation happening in a Web Worker.
+with diff computation off the main thread where supported.
 
 ## Features
 
@@ -46,7 +55,7 @@ with all diff computation happening in a Web Worker.
 - Portable `.difflens.json` comparison sessions for importing or exporting both
   sources and view preferences
 - Dark mode, wrap toggle, line numbers toggle
-- Inputs and preferences persisted in `localStorage`
+- Draft text and preferences persisted in `localStorage`; saved comparisons in IndexedDB
 
 ## Keyboard shortcuts
 
@@ -63,10 +72,12 @@ with all diff computation happening in a Web Worker.
 | `Alt + N` / `Alt + P` | Next / previous change section |
 | `←` / `→` | Switch view from the view-mode tabs |
 
-## Getting started
+## Run from source
+
+Use Node.js 22.12 or later and npm. The project workflows use Node.js 22.
 
 ```sh
-npm install
+npm ci
 npm run dev        # start the dev server
 ```
 
