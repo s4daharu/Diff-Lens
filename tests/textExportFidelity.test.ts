@@ -17,15 +17,16 @@ test('downloaded HTML discloses the punctuation style filters while keeping lite
 });
 
 test('the worker creates a byte-for-byte replayable raw patch for literal CR', async () => {
-  let response: {
-    ok: boolean;
+  const responses: {
+    kind: string;
+    ok?: boolean;
     result?: ReturnType<typeof computeDiff>;
     patch?: string;
     patchUnavailableReason?: string;
-  } | undefined;
+  }[] = [];
   const scope = {
     onmessage: undefined as ((e: { data: unknown }) => void) | undefined,
-    postMessage: (value: typeof response) => { response = value; },
+    postMessage: (value: (typeof responses)[number]) => { responses.push(value); },
   };
   Object.defineProperty(globalThis, 'self', { value: scope, configurable: true });
   const cases = [
@@ -45,11 +46,12 @@ test('the worker creates a byte-for-byte replayable raw patch for literal CR', a
         const options = {
           ...DEFAULT_OPTIONS, context, ignoreQuoteStyle: true, ignoreDashStyle: true, ignoreLineEndings: true,
         };
-        response = undefined;
+        responses.length = 0;
         scope.onmessage?.({ data: { id: 1, oldText, newText, oldName: 'sample.txt', newName: 'sample.txt', options } });
-        const reply = response as Parameters<typeof scope.postMessage>[0];
-        assert.equal(reply?.ok, true, label);
-        assert.equal(reply.result?.aborted, false, label);
+        assert.deepEqual(responses.map((message) => message.kind), ['display', 'patch'], label);
+        const [display, reply] = responses;
+        assert.equal(display.ok, true, label);
+        assert.equal(display.result?.aborted, false, label);
         assert.equal(reply.patchUnavailableReason, undefined, label);
         assert.ok(reply.patch, label);
         assert.equal(applyPatch(oldText, reply.patch, { autoConvertLineEndings: false }), newText, `${label}, context ${context}`);

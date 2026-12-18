@@ -9,7 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "node --import ./tests/register.mjs --test \"tests/*.test.ts\" \"tests/*.test.tsx\"",
-    "test:e2e": "npm run build && node e2e/textParity.mjs && node e2e/share.mjs && node e2e/onDeviceSummary.mjs && node e2e/smoke.mjs"
+    "test:e2e": "npm run build && node e2e/textParity.mjs && node e2e/share.mjs && node e2e/shareSample.mjs && node e2e/onDeviceSummary.mjs && node e2e/smoke.mjs"
   },
   "dependencies": {
     "diff": "^9.0.0",

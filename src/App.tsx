@@ -66,6 +66,8 @@ import {
   type CreateComparisonSessionInput,
 } from './lib/session';
 import { createShareLink, parseShareFragment } from './lib/shareLink';
+import { persistSavedShareDraft, sameSaveWorkspace } from './lib/savedShareDraft';
+import type { DiffWorkerResponse } from './diffWorker';
 import { diffAppearanceStyle, loadDiffAppearance, saveDiffAppearance } from './lib/diffAppearance';
 import {
   addSavedComparison, deleteSavedComparison, listSavedComparisons,
@@ -75,17 +77,15 @@ import {
 
 type Theme = 'light' | 'dark';
 
-interface WorkerResponse {
+interface WorkerJob {
   id: number;
-  ok: boolean;
-  result?: DiffResult;
-  patch?: string;
-  patchUnavailableReason?: string;
-  error?: string;
+  input: ComparisonInput;
+  phase: 'display' | 'patch';
 }
 
 const DEBOUNCE_MS = 250;
 const WORKER_TIMEOUT_MS = 7500;
+const PATCH_TIMEOUT_MS = 7500;
 const SECTION_LIST_CAP = 400;
 const MERGE_HISTORY_LIMIT = 50;
 
@@ -332,7 +332,7 @@ export default function App() {
   );
 
   const workerRef = useRef<Worker | null>(null);
-  const requestInputRef = useRef<ComparisonInput | null>(null);
+  const workerJobRef = useRef<WorkerJob | null>(null);
   const workerWatchdogRef = useRef<number | undefined>(undefined);
   const seqRef = useRef(0);
   const toastTimerRef = useRef<number | undefined>(undefined);
@@ -401,43 +401,66 @@ export default function App() {
     }, 4000);
   }, []);
 
+  const retireWorker = useCallback(() => {
+    window.clearTimeout(workerWatchdogRef.current);
+    workerWatchdogRef.current = undefined;
+    workerRef.current?.terminate();
+    workerRef.current = null;
+    workerJobRef.current = null;
+  }, []);
+
   const ensureWorker = useCallback(() => {
     if (workerRef.current) return workerRef.current;
     const w = new Worker(new URL('./diffWorker.ts', import.meta.url), {
       type: 'module',
     });
-    w.onmessage = (e: MessageEvent<WorkerResponse>) => {
+    w.onmessage = (e: MessageEvent<DiffWorkerResponse>) => {
       const msg = e.data;
-      if (workerRef.current !== w || msg.id !== seqRef.current) return;
+      const job = workerJobRef.current;
+      if (workerRef.current !== w || !job || msg.id !== job.id || msg.kind !== job.phase) return;
       window.clearTimeout(workerWatchdogRef.current);
       workerWatchdogRef.current = undefined;
-      setComputing(false);
-      const requestInput = requestInputRef.current;
-      requestInputRef.current = null;
-      if (!msg.ok) {
-        setComparisonError(msg.error ?? 'Something went wrong while diffing.');
-        setPatch(null);
+      if (msg.kind === 'patch') {
+        workerJobRef.current = null;
+        setPatch(msg.patch ?? null);
+        setPatchUnavailableReason(msg.patchUnavailableReason ?? null);
         return;
       }
-      setResult(msg.result ?? null);
-      setResultInput(requestInput);
-      setPatch(msg.patch ?? null);
-      setPatchUnavailableReason(msg.patchUnavailableReason ?? null);
+
+      setComputing(false);
+      if (!msg.ok) {
+        workerJobRef.current = null;
+        setComparisonError(msg.error);
+        return;
+      }
+      setResult(msg.result);
+      setResultInput(job.input);
+      if (msg.result.aborted) {
+        workerJobRef.current = null;
+        return;
+      }
+
+      job.phase = 'patch';
+      workerWatchdogRef.current = window.setTimeout(() => {
+        if (workerRef.current !== w || workerJobRef.current !== job || job.phase !== 'patch') return;
+        retireWorker();
+        setPatchUnavailableReason('Patch unavailable: export timed out. The comparison is still available.');
+      }, PATCH_TIMEOUT_MS);
     };
     w.onerror = () => {
       if (workerRef.current !== w) return;
-      window.clearTimeout(workerWatchdogRef.current);
-      workerWatchdogRef.current = undefined;
-      w.terminate();
-      workerRef.current = null;
-      requestInputRef.current = null;
-      setComputing(false);
-      setComparisonError('Diff worker failed — try smaller inputs.');
-      setPatch(null);
+      const phase = workerJobRef.current?.phase;
+      retireWorker();
+      if (phase === 'display') {
+        setComputing(false);
+        setComparisonError('Diff worker failed — try smaller inputs.');
+      } else if (phase === 'patch') {
+        setPatchUnavailableReason('Patch unavailable: export failed. The comparison is still available.');
+      }
     };
     workerRef.current = w;
     return w;
-  }, []);
+  }, [retireWorker]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -465,15 +488,9 @@ export default function App() {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  useEffect(() => {
-    if (comparisonType !== 'text') return;
-    return () => {
-      window.clearTimeout(workerWatchdogRef.current);
-      workerRef.current?.terminate();
-      workerRef.current = null;
-      requestInputRef.current = null;
-    };
-  }, [comparisonType]);
+  useLayoutEffect(() => {
+    if (comparisonType === 'text') return retireWorker;
+  }, [comparisonType, retireWorker]);
 
   useEffect(() => {
     if (options.context !== 0) {
@@ -510,25 +527,16 @@ export default function App() {
       cancelled = true;
     };
   }, [comparisonType, syntaxEnabled, syntaxLang, theme]);
-  useEffect(() => {
-    window.clearTimeout(workerWatchdogRef.current);
-    workerWatchdogRef.current = undefined;
-    // A busy worker would queue the new request behind obsolete inputs.
-    if (requestInputRef.current) {
-      workerRef.current?.terminate();
-      workerRef.current = null;
-      requestInputRef.current = null;
-    }
+  useLayoutEffect(() => {
+    setPatch(null);
+    setPatchUnavailableReason(null);
     if (comparisonType !== 'text') {
-      seqRef.current++;
       setComputing(false);
       return;
     }
     if (!hasCompared) {
-      seqRef.current++;
       setResult(null);
       setResultInput(null);
-      setPatch(null);
       setComputing(false);
       setComparisonError(null);
       return;
@@ -539,7 +547,8 @@ export default function App() {
     const timer = window.setTimeout(() => {
       try {
         const w = ensureWorker();
-        requestInputRef.current = comparisonInput;
+        const job: WorkerJob = { id, input: comparisonInput, phase: 'display' };
+        workerJobRef.current = job;
         w.postMessage({
           id,
           ...comparisonInput,
@@ -547,32 +556,31 @@ export default function App() {
           newName: comparisonInput.newName ?? undefined,
         });
         workerWatchdogRef.current = window.setTimeout(() => {
-          if (id !== seqRef.current) return;
-          w.terminate();
-          if (workerRef.current === w) workerRef.current = null;
-          requestInputRef.current = null;
-          workerWatchdogRef.current = undefined;
+          if (workerRef.current !== w || workerJobRef.current !== job || job.phase !== 'display') return;
+          retireWorker();
           setComputing(false);
-          setPatch(null);
           setComparisonError(
             'Comparison timed out. Check custom regex rules or try smaller inputs.',
           );
         }, WORKER_TIMEOUT_MS);
       } catch {
-        workerRef.current?.terminate();
-        workerRef.current = null;
-        requestInputRef.current = null;
+        retireWorker();
         setComputing(false);
-        setPatch(null);
         setComparisonError('Could not start the diff worker. Try reloading this page.');
       }
     }, DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      // Cancel obsolete display or patch work before a new input is presented.
+      // A busy worker would otherwise queue the new comparison behind it.
+      if (workerJobRef.current?.id === id) retireWorker();
+    };
   }, [
     comparisonType,
     comparisonInput,
     hasCompared,
     ensureWorker,
+    retireWorker,
   ]);
 
   // Reset expanded gaps when inputs or context settings change
@@ -940,11 +948,31 @@ export default function App() {
     syntaxLanguage,
   ]);
 
+  const finishSampleTransition = useCallback(() => {
+    // A sample starts a local workspace. Keep a link's filters and view
+    // settings out of it, including when the user first cleared the link.
+    if (sharedWorkspace.current || newDraftAwaitingInput.current) {
+      sharedWorkspace.current = true;
+      const browserOptions = sanitizeOptions(loadJson(storageKeys.options, null));
+      setOptions(browserOptions);
+      lastVisibleContextRef.current = browserOptions.context === 0 ? 'all' : browserOptions.context;
+      const browserView = loadString(storageKeys.viewMode, '');
+      setViewPreference(browserView === 'inline' || browserView === 'side-by-side' ? browserView : null);
+      const browserWrap = loadJson<unknown>(storageKeys.wrap, null);
+      setWrap(typeof browserWrap === 'boolean' ? browserWrap : null);
+      const browserLines = loadJson<unknown>(storageKeys.lineNumbers, null);
+      setLineNumbers(browserLines === null || browserLines === true);
+      const browserSyntax = loadJson<unknown>(storageKeys.syntax, null);
+      setSyntaxEnabled(browserSyntax === null || browserSyntax === true);
+    }
+    sharedWorkspace.current = false;
+    newDraftAwaitingInput.current = false;
+  }, [setLineNumbers, setOptions, setSyntaxEnabled, setWrap]);
+
   const handleLoadSample = useCallback(async () => {
     if (!await allowReplace('Replace these sources with sample text?')) return;
     resetTextReview();
-    sharedWorkspace.current = false;
-    newDraftAwaitingInput.current = false;
+    finishSampleTransition();
     importRequestId.current++;
     setOldText(SAMPLE_ORIGINAL);
     setNewText(SAMPLE_CHANGED);
@@ -957,13 +985,12 @@ export default function App() {
     setExpandedIndices(new Set());
     setMergePast([]);
     setMergeFuture([]);
-  }, [allowReplace, resetTextReview]);
+  }, [allowReplace, finishSampleTransition, resetTextReview]);
 
   const handleSelectPreset = useCallback(async (preset: SamplePreset) => {
     if (!await allowReplace(`Open the ${preset.label} sample?`)) return;
     resetTextReview();
-    sharedWorkspace.current = false;
-    newDraftAwaitingInput.current = false;
+    finishSampleTransition();
     importRequestId.current++;
     setResult(null);
     setResultInput(null);
@@ -979,7 +1006,7 @@ export default function App() {
     setExpandedIndices(new Set());
     setMergePast([]);
     setMergeFuture([]);
-  }, [allowReplace, resetTextReview]);
+  }, [allowReplace, finishSampleTransition, resetTextReview]);
 
   const handleSwap = useCallback(() => {
     setOldText(newText);
@@ -1127,17 +1154,29 @@ export default function App() {
   }, [restoreSession, showToast]);
 
   const handleSaveLocal = async (name: string, autosave: boolean) => {
+    const requested = {
+      generation: importRequestId.current, snapshot: sessionSnapshot,
+      fromShare: sharedWorkspace.current, compared: hasCompared, type: comparisonType,
+    };
     if (await flushAutosave() === false) throw new Error('Could not autosave the current comparison.');
     const session = createComparisonSession({ ...sessionSnapshot, viewMode, wrap, name });
     const snapshot = snapshotSession(session);
-    const entry = await addSavedComparison(
-      session, autosave,
-    );
-    sharedWorkspace.current = false;
+    const entry = await addSavedComparison(session, autosave);
+    upsertSavedEntry(entry);
+    const current = currentWorkspace.current;
+    if (!sameSaveWorkspace(requested, {
+      generation: importRequestId.current, snapshot: current.sessionSnapshot,
+      fromShare: sharedWorkspace.current, compared: current.hasCompared, type: current.comparisonType,
+    })) return;
+    if (requested.fromShare) {
+      // A link is ephemeral until explicitly saved. Resume this saved copy
+      // with its own preferences, not the ones from the previous local draft.
+      persistSavedShareDraft(session, entry);
+      sharedWorkspace.current = false;
+    }
     lastLocalSave.current = { id: entry.id, snapshot };
     savedRevision.current = { id: entry.id, value: entry.savedAt };
     setSavedContent({ id: entry.id, snapshot });
-    upsertSavedEntry(entry);
     setActiveSavedId(entry.id);
     setSessionName(null);
     setSavedOpen(false);
@@ -2053,7 +2092,9 @@ export default function App() {
                 onUndoMerge={handleUndoMerge}
                 onRedoMerge={handleRedoMerge}
                 patchReady={freshResult && patch !== null}
-                patchUnavailableReason={freshResult ? patchUnavailableReason : null}
+                patchUnavailableReason={freshResult && patch === null
+                  ? patchUnavailableReason ?? 'Preparing the raw patch…'
+                  : null}
                 copied={copied}
                 copiedMarkdown={copiedMarkdown}
               />

@@ -111,6 +111,115 @@ try {
   await scratch.waitForFunction(key => localStorage.getItem(key)?.includes('New independent changed'), draftKey);
   await scratch.reload();
   assert.equal(await scratch.getByRole('textbox', { name: 'Changed text' }).inputValue(), 'New independent changed');
+  // A saved copy should keep the link's preferences even though opening the link
+  // itself must never persist them. Use a separate browser context to prevent
+  // unrelated draft writes in the other open tabs from affecting the assertions.
+  const payload = JSON.parse(Buffer.from(link.hash.slice('#diff=1.'.length), 'base64url').toString('utf8'));
+  const opts = { ...payload.preferences.options, ignoreCase: false, ignoreRules: [] };
+  const prefsA = {
+    'opendiff:opts': JSON.stringify(opts), 'opendiff:view': 'side-by-side',
+    'opendiff:wrap': 'true', 'opendiff:lineNums': 'true', 'opendiff:syntax': 'true',
+  };
+  const sharedOptions = { ...opts, ignoreCase: true, ignoreRules: [
+    { kind: 'literal', pattern: 'shared-copy-marker', enabled: true },
+  ] };
+  const prefsB = {
+    'opendiff:opts': JSON.stringify(sharedOptions), 'opendiff:view': 'inline',
+    'opendiff:wrap': 'false', 'opendiff:lineNums': 'false', 'opendiff:syntax': 'false',
+  };
+  const copyLink = new URL(link.href);
+  const canonical = (_key, value) => value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value;
+  copyLink.hash = '#diff=1.' + Buffer.from(JSON.stringify({ ...payload, preferences: {
+    ...payload.preferences, options: sharedOptions, viewMode: 'inline', wrap: false,
+    lineNumbers: false, syntaxEnabled: false, syntaxLanguage: 'python',
+  }}, canonical)).toString('base64url');
+  const inspectPrefs = page => page.evaluate(keys => Object.fromEntries(keys.map(key => [key,
+    key === 'opendiff:opts' ? JSON.parse(localStorage.getItem(key)) : localStorage.getItem(key),
+  ])), Object.keys(prefsA));
+  const parsedPrefs = raw => ({ ...raw, 'opendiff:opts': JSON.parse(raw['opendiff:opts']) });
+  const acceptCopyLink = async (delay = false) => {
+    const local = await browser.newContext();
+    const page = await local.newPage();
+    await page.addInitScript(({ prefsA, delay }) => {
+      if (!localStorage.getItem('fixture-copy-prefs')) {
+        for (const [key, value] of Object.entries(prefsA)) localStorage.setItem(key, value);
+        localStorage.setItem('fixture-copy-prefs', '1');
+      }
+      if (!delay) return;
+      const descriptor = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, 'oncomplete');
+      let holding = true;
+      Object.defineProperty(IDBTransaction.prototype,'oncomplete',{
+        ...descriptor,
+        set(handler) {
+          if (!holding || this.mode !== 'readwrite' || typeof handler !== 'function') {
+            return descriptor.set.call(this, handler);
+          }
+          holding = false;
+          descriptor.set.call(this, function(event) {
+            window.finishSavedCopy = () => handler.call(this, event);
+          });
+        },
+      });
+    }, { prefsA, delay });
+    await page.goto(copyLink.href);
+    await page.getByRole('dialog', { name: 'Open shared comparison?' })
+      .getByRole('button', { name: 'Open comparison', exact: true }).click();
+    await page.getByText('Loaded session', { exact: false }).waitFor();
+    assert.deepEqual(await inspectPrefs(page), parsedPrefs(prefsA), 'opening the link is not saving it');
+    return { local, page };
+  };
+  const submitSaveCopy = async (page, name) => {
+    await page.getByRole('button', { name: 'Saved comparisons', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Saved comparisons' });
+    await dialog.getByLabel('New comparison name').fill(name);
+    await dialog.getByLabel('Automatically save edits').check();
+    await dialog.getByRole('button', { name: 'Save as new comparison' }).click();
+  };
+  const savedCopy = await acceptCopyLink();
+  try {
+    await submitSaveCopy(savedCopy.page, 'Exact imported copy');
+    await savedCopy.page.getByText('Saved “Exact imported copy” on this device').waitFor();
+    assert.deepEqual(await inspectPrefs(savedCopy.page), parsedPrefs(prefsB));
+    const savedDraft = await savedCopy.page.evaluate(key => JSON.parse(localStorage.getItem(key)), draftKey);
+    assert.ok(savedDraft?.savedId);
+    assert.equal(savedDraft.syntaxLanguage, 'python');
+    await savedCopy.page.reload();
+    await savedCopy.page.getByRole('region', { name: /inline diff, 1 source row/i }).waitFor();
+    await savedCopy.page.getByText('Saved locally', { exact: true }).waitFor();
+    await savedCopy.page.waitForTimeout(650);
+    const prefs = await savedCopy.page.evaluate(id => new Promise((resolve, reject) => {
+      const request = indexedDB.open('difflens-comparisons');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const get = db.transaction('sessions').objectStore('sessions').get(id);
+        get.onerror = () => { db.close(); reject(get.error); };
+        get.onsuccess = () => { db.close(); resolve(get.result?.preferences); };
+      };
+    }), savedDraft.savedId);
+    assert.deepEqual(prefs, JSON.parse(Buffer.from(copyLink.hash.slice('#diff=1.'.length), 'base64url')).preferences,
+      'reload and autosave must not alter the explicitly saved preferences');
+  } finally { await savedCopy.local.close(); }
+
+  const lateCopy = await acceptCopyLink(true);
+  try {
+    await submitSaveCopy(lateCopy.page, 'Detached snapshot');
+    await lateCopy.page.waitForFunction(() => typeof window.finishSavedCopy === 'function');
+    // React can process a view replacement while the local write's completion
+    // is pending. Synthetic dispatch makes this race deterministic under the dialog.
+    await lateCopy.page.locator('.comparison-type-switch button').filter({ hasText: /^Image$/ }).dispatchEvent('click');
+    await lateCopy.page.evaluate(() => window.finishSavedCopy());
+    await lateCopy.page.getByRole('group', { name: 'Comparison type' })
+      .getByRole('button', { name: 'Text', exact: true }).click();
+    await lateCopy.page.getByRole('button', { name: 'Saved comparisons', exact: true }).click();
+    const savedDialog = lateCopy.page.getByRole('dialog', { name: 'Saved comparisons' });
+    await savedDialog.getByRole('button', {name:'Open Detached snapshot', exact: true}).waitFor();
+    assert.equal(await savedDialog.getByText('Current', { exact: true }).count(), 0);
+    assert.deepEqual(await inspectPrefs(lateCopy.page), parsedPrefs(prefsA),
+      'completion after switching must not activate the detached copy or persist its preferences');
+  } finally { await lateCopy.local.close(); }
+
   console.log('Share-link browser checks passed.');
 } finally {
   await browser?.close();

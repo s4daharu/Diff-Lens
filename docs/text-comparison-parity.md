@@ -22,3 +22,8 @@ The comparison app remains static and local-first. Full hosted service parity (a
 saved comparisons, managed/revocable links, cross-user comments and broader hosted AI)
 requires a separate storage, authentication, and consent design. It is not implied by
 the features above.
+
+The raw patch can continue preparing after the display is ready. An obsolete or timed-out
+patch must not hide a completed comparison or be offered as a current download. Opening a
+shared link does not replace local preferences. An explicitly saved copy reopens with its
+own settings, while built-in samples use the browser's local settings rather than the link's.

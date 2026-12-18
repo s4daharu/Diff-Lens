@@ -84,6 +84,92 @@ try {
   check('unified print signs use the customized light foreground for contrast',
     (await printSign.evaluate(el => getComputedStyle(el).color)) === 'rgb(17, 34, 51)');
   await reviewTab.close();
+
+  const workerContext = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+  const workerTab = await workerContext.newPage();
+  await workerTab.setViewportSize({ width: 1200, height: 800 });
+  await workerTab.clock.install();
+  await workerTab.addInitScript(() => {
+    const pending = [];
+    Object.defineProperty(window, '__patchReplies', { value: pending });
+    window.Worker = class extends window.Worker {
+      constructor(url, options) {
+        super(url, options);
+        if (String(url).includes('diffWorker')) {
+          this.addEventListener('message', event => {
+            if (event.data.kind !== 'patch') return;
+            event.stopImmediatePropagation();
+            pending.push({ worker: this, event });
+          });
+        }
+      }
+
+      terminate() {
+        this.wasTerminated = true;
+        return super.terminate();
+      }
+    };
+  });
+  await workerTab.goto(origin);
+  const original = workerTab.getByRole('textbox', { name: 'Original text' });
+  const changed = workerTab.getByRole('textbox', { name: 'Changed text' });
+  const exportToggle = workerTab.getByRole('button', { name: 'Export options' });
+  const downloadPatch = workerTab.getByRole('menuitem', { name: 'Download .patch' });
+  const htmlReport = workerTab.getByRole('menuitem', { name: 'Download HTML Report' });
+  const rowWith = (line) => workerTab.locator('.diff-row--modified').filter({ hasText: line }).first();
+  const waitingForPatch = workerTab.getByText('Preparing the raw patch…', { exact: true });
+  const hideExport = async () => {
+    await htmlReport.focus();
+    await workerTab.keyboard.press('Escape');
+  };
+  const revise = async (line) => {
+    await workerTab.getByRole('button', { name: 'Edit sources', exact: true }).click();
+    await changed.fill(line);
+    await workerTab.getByRole('button', { name: 'Done', exact: true }).click();
+    await rowWith(line).waitFor();
+  };
+
+  await original.fill('before');
+  await changed.fill('first revision');
+  await workerTab.getByRole('button', { name: 'Compare', exact: true }).click();
+  await rowWith('first revision').waitFor();
+  await workerTab.waitForFunction(() => window.__patchReplies.length === 1);
+  await exportToggle.click();
+  await waitingForPatch.waitFor();
+  check('display and HTML report are available while patch export is pending',
+    await htmlReport.isEnabled() && await downloadPatch.isDisabled());
+  await hideExport();
+
+  await revise('second revision');
+  await workerTab.waitForFunction(() => window.__patchReplies.length === 2);
+  check('an obsolete patch worker is terminated on revision',
+    await workerTab.evaluate(() => window.__patchReplies[0].worker.wasTerminated));
+  await workerTab.evaluate(() => {
+    const { worker, event } = window.__patchReplies[0];
+    // Simulate a callback already queued at the time cancellation happened.
+    worker.onmessage(event);
+  });
+  await exportToggle.click();
+  await waitingForPatch.waitFor();
+  assert.ok(await downloadPatch.isDisabled());
+  await workerTab.clock.fastForward(7600);
+  await workerTab.getByText('Patch unavailable: export timed out. The comparison is still available.', { exact: true }).waitFor();
+  check('patch timeout and stale reply do not invalidate the current diff',
+    await rowWith('second revision').isVisible() &&
+    await htmlReport.isEnabled() && await downloadPatch.isDisabled());
+  await hideExport();
+
+  await revise('third revision');
+  await workerTab.waitForFunction(() => window.__patchReplies.length === 3);
+  await workerTab.evaluate(() => {
+    const { worker, event } = window.__patchReplies[2];
+    worker.onmessage(event);
+  });
+  await exportToggle.click();
+  await downloadPatch.waitFor();
+  check('a fresh patch re-enables its own export after a previous timeout',
+    await downloadPatch.isEnabled());
+  await workerContext.close();
   console.log('Text parity browser checks passed.');
 } finally {
   await browser?.close();

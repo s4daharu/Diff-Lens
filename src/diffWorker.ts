@@ -17,92 +17,107 @@ interface DiffRequest {
   newName?: string;
 }
 
-interface DiffResponse {
-  id: number;
-  ok: boolean;
-  result?: DiffResult;
+interface PatchExport {
   patch?: string;
   patchUnavailableReason?: string;
-  error?: string;
+}
+
+export type DiffWorkerResponse =
+  | { id: number; kind: 'display'; ok: true; result: DiffResult }
+  | { id: number; kind: 'display'; ok: false; error: string }
+  | ({ id: number; kind: 'patch' } & PatchExport);
+
+function exportPatch(request: DiffRequest, result: DiffResult): PatchExport {
+  const { oldText, newText, options, oldName, newName } = request;
+  if (oldText.includes('\r') || newText.includes('\r')) {
+    // Display rows omit separators; require an exact raw replay for CR input.
+    try {
+      const patchName = (name: string) => name.replace(/[\r\n\t]/g, ' ');
+      const candidate = createTwoFilesPatch(
+        patchName(oldName ?? 'original.txt'),
+        patchName(newName ?? 'changed.txt'),
+        oldText,
+        newText,
+        undefined,
+        undefined,
+        {
+          context: options.context === 'all' ? Infinity : options.context,
+          headerOptions: FILE_HEADERS_ONLY,
+          timeout: 6000,
+        },
+      );
+      if (candidate !== undefined &&
+          applyPatch(oldText, candidate, { autoConvertLineEndings: false }) === newText) {
+        return { patch: candidate };
+      }
+    } catch {
+      // A failure to encode or verify the patch must not invalidate the diff.
+    }
+    return {
+      patchUnavailableReason: 'Patch unavailable: could not verify exact line-ending replay. You can still export the comparison or either source.',
+    };
+  }
+
+  const filtersActive =
+    options.ignoreCase ||
+    options.ignoreWhitespace ||
+    options.ignoreLineEndings ||
+    options.ignoreQuoteStyle ||
+    options.ignoreDashStyle ||
+    options.ignoreRules.some((rule) => rule.enabled);
+  const rawResult = filtersActive
+    ? computeDiff(oldText, newText, {
+        ...DEFAULT_OPTIONS,
+        context: options.context,
+        granularity: options.granularity,
+      })
+    : result;
+  if (rawResult.aborted) {
+    return { patchUnavailableReason: 'Patch unavailable: computing the unfiltered differences took too long.' };
+  }
+  return {
+    patch: buildUnifiedPatch(
+      rawResult.rows,
+      options.context,
+      oldName,
+      newName,
+      {
+        oldNoNewlineAtEof: hasNoNewlineAtEof(oldText),
+        newNoNewlineAtEof: hasNoNewlineAtEof(newText),
+      },
+    ),
+  };
 }
 
 self.onmessage = (e: MessageEvent<DiffRequest>) => {
-  const { id, oldText, newText, options, oldName, newName } = e.data;
+  const request = e.data;
+  const { id, oldText, newText, options } = request;
+  let result: DiffResult;
   try {
-    const result = computeDiff(oldText, newText, options);
+    result = computeDiff(oldText, newText, options);
     if (!result.aborted) {
       result.rows = detectMovedBlocks(result.rows).rows;
     }
-    if (result.aborted) {
-      self.postMessage({ id, ok: true, result } satisfies DiffResponse);
-      return;
-    }
-    const filtersActive =
-      options.ignoreCase ||
-      options.ignoreWhitespace ||
-      options.ignoreLineEndings ||
-      options.ignoreQuoteStyle ||
-      options.ignoreDashStyle ||
-      options.ignoreRules.some((rule) => rule.enabled);
-    let patch: string | undefined;
-    let patchUnavailableReason: string | undefined;
-    if (oldText.includes('\r') || newText.includes('\r')) {
-      // Display rows intentionally omit separators. For CR-containing inputs
-      // use the raw strings and require an exact replay without EOL conversion.
-      try {
-        const patchName = (name: string) => name.replace(/[\r\n\t]/g, ' ');
-        const candidate = createTwoFilesPatch(
-          patchName(oldName ?? 'original.txt'),
-          patchName(newName ?? 'changed.txt'),
-          oldText,
-          newText,
-          undefined,
-          undefined,
-          {
-            context: options.context === 'all' ? Infinity : options.context,
-            headerOptions: FILE_HEADERS_ONLY,
-            timeout: 6000,
-          },
-        );
-        if (candidate !== undefined &&
-            applyPatch(oldText, candidate, { autoConvertLineEndings: false }) === newText) {
-          patch = candidate;
-        }
-      } catch {
-        // Keep the completed display diff and reports available if patch export fails.
-      }
-      if (patch === undefined) {
-        patchUnavailableReason = 'Patch unavailable: could not verify exact line-ending replay. You can still export the comparison or either source.';
-      }
-    } else {
-      const rawResult = filtersActive
-        ? computeDiff(oldText, newText, {
-            ...DEFAULT_OPTIONS,
-            context: options.context,
-            granularity: options.granularity,
-          })
-        : result;
-      if (rawResult.aborted) {
-        patchUnavailableReason = 'Patch unavailable: computing the unfiltered differences took too long.';
-      } else {
-        patch = buildUnifiedPatch(
-          rawResult.rows,
-          options.context,
-          oldName,
-          newName,
-          {
-            oldNoNewlineAtEof: hasNoNewlineAtEof(oldText),
-            newNoNewlineAtEof: hasNoNewlineAtEof(newText),
-          },
-        );
-      }
-    }
-    self.postMessage({ id, ok: true, result, patch, patchUnavailableReason } satisfies DiffResponse);
   } catch (err) {
     self.postMessage({
       id,
+      kind: 'display',
       ok: false,
       error: err instanceof Error ? err.message : String(err),
-    } satisfies DiffResponse);
+    } satisfies DiffWorkerResponse);
+    return;
   }
+
+  self.postMessage({ id, kind: 'display', ok: true, result } satisfies DiffWorkerResponse);
+  if (result.aborted) return;
+
+  let exported: PatchExport;
+  try {
+    exported = exportPatch(request, result);
+  } catch {
+    exported = {
+      patchUnavailableReason: 'Patch unavailable: could not create a replayable patch. You can still export the comparison or either source.',
+    };
+  }
+  self.postMessage({ id, kind: 'patch', ...exported } satisfies DiffWorkerResponse);
 };

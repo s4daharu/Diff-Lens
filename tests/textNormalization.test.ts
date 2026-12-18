@@ -85,10 +85,10 @@ test('options survive session round-trip and report with old sessions defaulting
 });
 
 test('the worker returns a raw patch that applies even when the view hides punctuation', async () => {
-  let response: { result?: ReturnType<typeof computeDiff>; patch?: string } | undefined;
+  const responses: { kind: string; result?: ReturnType<typeof computeDiff>; patch?: string }[] = [];
   const scope = {
     onmessage: undefined as ((e: { data: unknown }) => void) | undefined,
-    postMessage: (value: typeof response) => { response = value; },
+    postMessage: (value: (typeof responses)[number]) => { responses.push(value); },
   };
   Object.defineProperty(globalThis, 'self', { value: scope, configurable: true });
   try {
@@ -99,8 +99,9 @@ test('the worker returns a raw patch that applies even when the view hides punct
       id: 1, oldText, newText, oldName: 'sample.txt', newName: 'sample.txt',
       options: { ...DEFAULT_OPTIONS, ignoreQuoteStyle: true, ignoreDashStyle: true },
     } });
-    assert.equal(response?.result?.stats?.unchanged, 1);
-    assert.equal(applyPatch(oldText, response?.patch ?? ''), newText);
+    assert.deepEqual(responses.map((message) => message.kind), ['display', 'patch']);
+    assert.equal(responses[0].result?.stats?.unchanged, 1);
+    assert.equal(applyPatch(oldText, responses[1].patch ?? ''), newText);
   } finally {
     Reflect.deleteProperty(globalThis, 'self');
   }
