@@ -1,0 +1,268 @@
+/* Appearance is scoped to text result rows and the print report. Controls,
+ * numbers, change rails, move labels and search highlights keep their own
+ * accessible colors. Missing custom properties fall through to defaults. */
+
+@media screen {
+  .app .diff-row--added {
+    --dl-kind-bg: var(--dla-added-bg);
+    --dl-kind-fg: var(--dla-added-fg);
+    --dl-kind-gradient: var(--dla-added-gradient);
+    --dl-kind-weight: var(--dla-added-weight);
+    --dl-kind-italic: var(--dla-added-italic);
+    --dl-kind-decoration: var(--dla-added-decoration);
+    --dl-kind-decoration-style: var(--dla-added-decoration-style);
+    --dl-kind-default-bg: var(--add-bg);
+  }
+
+  .app .diff-row--deleted {
+    --dl-kind-bg: var(--dla-removed-bg);
+    --dl-kind-fg: var(--dla-removed-fg);
+    --dl-kind-gradient: var(--dla-removed-gradient);
+    --dl-kind-weight: var(--dla-removed-weight);
+    --dl-kind-italic: var(--dla-removed-italic);
+    --dl-kind-decoration: var(--dla-removed-decoration);
+    --dl-kind-decoration-style: var(--dla-removed-decoration-style);
+    --dl-kind-default-bg: var(--del-bg);
+  }
+
+  .app .diff-row--modified {
+    --dl-kind-bg: var(--dla-changed-bg);
+    --dl-kind-fg: var(--dla-changed-fg);
+    --dl-kind-gradient: var(--dla-changed-gradient);
+    --dl-kind-weight: var(--dla-changed-weight);
+    --dl-kind-italic: var(--dla-changed-italic);
+    --dl-kind-decoration: var(--dla-changed-decoration);
+    --dl-kind-decoration-style: var(--dla-changed-decoration-style);
+    --dl-kind-default-bg: var(--mod-bg);
+  }
+
+  .app .diff-row--modified-part {
+    --dl-pair-bg: var(--dla-changed-bg);
+    --dl-pair-fg: var(--dla-changed-fg);
+    --dl-pair-gradient: var(--dla-changed-gradient);
+    --dl-pair-weight: var(--dla-changed-weight);
+    --dl-pair-italic: var(--dla-changed-italic);
+    --dl-pair-decoration: var(--dla-changed-decoration);
+    --dl-pair-decoration-style: var(--dla-changed-decoration-style);
+  }
+
+  .app .diff-row--moved-from {
+    --dl-move-bg: var(--dla-moved-from-bg);
+    --dl-move-fg: var(--dla-moved-from-fg);
+    --dl-move-gradient: var(--dla-moved-from-gradient);
+    --dl-move-weight: var(--dla-moved-from-weight);
+    --dl-move-italic: var(--dla-moved-from-italic);
+    --dl-move-decoration: var(--dla-moved-from-decoration);
+    --dl-move-decoration-style: var(--dla-moved-from-decoration-style);
+  }
+
+  .app .diff-row--moved-to {
+    --dl-move-bg: var(--dla-moved-to-bg);
+    --dl-move-fg: var(--dla-moved-to-fg);
+    --dl-move-gradient: var(--dla-moved-to-gradient);
+    --dl-move-weight: var(--dla-moved-to-weight);
+    --dl-move-italic: var(--dla-moved-to-italic);
+    --dl-move-decoration: var(--dla-moved-to-decoration);
+    --dl-move-decoration-style: var(--dla-moved-to-decoration-style);
+  }
+
+  .app .diff-row {
+    --dl-row-bg: var(--dl-move-bg, var(--dl-pair-bg, var(--dl-kind-bg)));
+    --dl-row-fg: var(--dl-move-fg, var(--dl-pair-fg, var(--dl-kind-fg)));
+    --dl-row-gradient: var(--dl-move-gradient, var(--dl-pair-gradient, var(--dl-kind-gradient)));
+    --dl-row-weight: var(--dl-move-weight, var(--dl-pair-weight, var(--dl-kind-weight)));
+    --dl-row-italic: var(--dl-move-italic, var(--dl-pair-italic, var(--dl-kind-italic)));
+    --dl-row-decoration: var(--dl-move-decoration, var(--dl-pair-decoration, var(--dl-kind-decoration)));
+    --dl-row-decoration-style: var(--dl-move-decoration-style, var(--dl-pair-decoration-style, var(--dl-kind-decoration-style)));
+    background-color: var(--dl-row-bg, var(--dl-kind-default-bg, transparent));
+  }
+
+  .app .diff-row--gap {
+    background-color: var(--gap-bg);
+  }
+
+  .app :is(.diff-row--moved-from, .diff-row--moved-to) {
+    background-image: var(--dl-row-gradient,
+      linear-gradient(to right, color-mix(in srgb, var(--accent) 10%, transparent), transparent 28%));
+  }
+
+  .app .diff-row .cell__text {
+    color: var(--dl-row-fg, inherit);
+    font-weight: var(--dl-row-weight, inherit);
+    font-style: var(--dl-row-italic, inherit);
+  }
+
+  .app .diff-row .cell__text > span:not(.hl) {
+    text-decoration-line: var(--dl-row-decoration, none);
+    text-decoration-style: var(--dl-row-decoration-style, solid);
+  }
+
+  .app .diff-row .hl--add {
+    background-color: var(--dla-inline-added-bg, var(--add-bg-strong));
+    color: var(--dla-inline-added-fg, var(--add-text));
+    font-weight: var(--dla-inline-added-weight, var(--dl-row-weight, 600));
+    font-style: var(--dla-inline-added-italic, inherit);
+    text-decoration-line: var(--dla-inline-added-decoration, var(--dl-row-decoration, none));
+    text-decoration-style: var(--dla-inline-added-decoration-style, var(--dl-row-decoration-style, solid));
+  }
+
+  .app .diff-row .hl--del {
+    background-color: var(--dla-inline-removed-bg, var(--del-bg-strong));
+    color: var(--dla-inline-removed-fg, var(--del-text));
+    font-weight: var(--dla-inline-removed-weight, var(--dl-row-weight, 600));
+    font-style: var(--dla-inline-removed-italic, inherit);
+    text-decoration-line: var(--dla-inline-removed-decoration, var(--dl-row-decoration, line-through));
+    text-decoration-style: var(--dla-inline-removed-decoration-style, var(--dl-row-decoration-style, solid));
+  }
+}
+
+@media print {
+  .app .print-report__row--added {
+    --dl-kind-bg: var(--dla-print-added-bg);
+    --dl-kind-fg: var(--dla-print-added-fg);
+    --dl-kind-gradient: var(--dla-print-added-gradient);
+    --dl-kind-weight: var(--dla-print-added-weight);
+    --dl-kind-italic: var(--dla-print-added-italic);
+    --dl-kind-decoration: var(--dla-print-added-decoration);
+    --dl-kind-decoration-style: var(--dla-print-added-decoration-style);
+    --dl-kind-default-bg: #e8f7ee;
+  }
+
+  .app .print-report__row--deleted {
+    --dl-kind-bg: var(--dla-print-removed-bg);
+    --dl-kind-fg: var(--dla-print-removed-fg);
+    --dl-kind-gradient: var(--dla-print-removed-gradient);
+    --dl-kind-weight: var(--dla-print-removed-weight);
+    --dl-kind-italic: var(--dla-print-removed-italic);
+    --dl-kind-decoration: var(--dla-print-removed-decoration);
+    --dl-kind-decoration-style: var(--dla-print-removed-decoration-style);
+    --dl-kind-default-bg: #fcebec;
+  }
+
+  .app .print-report__row--modified {
+    --dl-kind-bg: var(--dla-print-changed-bg);
+    --dl-kind-fg: var(--dla-print-changed-fg);
+    --dl-kind-gradient: var(--dla-print-changed-gradient);
+    --dl-kind-weight: var(--dla-print-changed-weight);
+    --dl-kind-italic: var(--dla-print-changed-italic);
+    --dl-kind-decoration: var(--dla-print-changed-decoration);
+    --dl-kind-decoration-style: var(--dla-print-changed-decoration-style);
+    --dl-kind-default-bg: #fff8db;
+  }
+
+  .app .print-report__row--modified-part {
+    --dl-pair-bg: var(--dla-print-changed-bg);
+    --dl-pair-fg: var(--dla-print-changed-fg);
+    --dl-pair-gradient: var(--dla-print-changed-gradient);
+    --dl-pair-weight: var(--dla-print-changed-weight);
+    --dl-pair-italic: var(--dla-print-changed-italic);
+    --dl-pair-decoration: var(--dla-print-changed-decoration);
+    --dl-pair-decoration-style: var(--dla-print-changed-decoration-style);
+  }
+
+  .app .print-report__row--moved-from {
+    --dl-move-bg: var(--dla-print-moved-from-bg);
+    --dl-move-fg: var(--dla-print-moved-from-fg);
+    --dl-move-weight: var(--dla-print-moved-from-weight);
+    --dl-move-italic: var(--dla-print-moved-from-italic);
+    --dl-move-decoration: var(--dla-print-moved-from-decoration);
+    --dl-move-decoration-style: var(--dla-print-moved-from-decoration-style);
+  }
+
+  .app .print-report__row--moved-to {
+    --dl-move-bg: var(--dla-print-moved-to-bg);
+    --dl-move-fg: var(--dla-print-moved-to-fg);
+    --dl-move-weight: var(--dla-print-moved-to-weight);
+    --dl-move-italic: var(--dla-print-moved-to-italic);
+    --dl-move-decoration: var(--dla-print-moved-to-decoration);
+    --dl-move-decoration-style: var(--dla-print-moved-to-decoration-style);
+  }
+
+  .app .print-report__row {
+    --dl-row-bg: var(--dl-move-bg, var(--dl-pair-bg, var(--dl-kind-bg)));
+    --dl-row-fg: var(--dl-move-fg, var(--dl-pair-fg, var(--dl-kind-fg)));
+    --dl-row-weight: var(--dl-move-weight, var(--dl-pair-weight, var(--dl-kind-weight)));
+    --dl-row-italic: var(--dl-move-italic, var(--dl-pair-italic, var(--dl-kind-italic)));
+    --dl-row-decoration: var(--dl-move-decoration, var(--dl-pair-decoration, var(--dl-kind-decoration)));
+    --dl-row-decoration-style: var(--dl-move-decoration-style, var(--dl-pair-decoration-style, var(--dl-kind-decoration-style)));
+    background-color: var(--dl-row-bg, var(--dl-kind-default-bg, transparent));
+  }
+
+  .app .print-report__row .print-report__code {
+    color: var(--dl-row-fg, inherit);
+    font-weight: var(--dl-row-weight, inherit);
+    font-style: var(--dl-row-italic, inherit);
+  }
+
+  .app .print-report__row .print-report__sign {
+    color: var(--dl-row-fg, inherit);
+  }
+
+  .app .print-report__row .print-report__code > span:not(.print-report__move) {
+    text-decoration-line: var(--dl-row-decoration, none);
+    text-decoration-style: var(--dl-row-decoration-style, solid);
+  }
+
+  .app .print-hl--add {
+    background-color: var(--dla-print-inline-added-bg, #bce9ce);
+    color: var(--dla-print-inline-added-fg, #172033);
+    font-weight: var(--dla-print-inline-added-weight, inherit);
+    font-style: var(--dla-print-inline-added-italic, inherit);
+    text-decoration-line: var(--dla-print-inline-added-decoration, var(--dl-row-decoration, none));
+    text-decoration-style: var(--dla-print-inline-added-decoration-style, var(--dl-row-decoration-style, solid));
+  }
+
+  .app .print-hl--del {
+    background-color: var(--dla-print-inline-removed-bg, #f5bfc1);
+    color: var(--dla-print-inline-removed-fg, #172033);
+    font-weight: var(--dla-print-inline-removed-weight, inherit);
+    font-style: var(--dla-print-inline-removed-italic, inherit);
+    text-decoration-line: var(--dla-print-inline-removed-decoration, var(--dl-row-decoration, line-through));
+    text-decoration-style: var(--dla-print-inline-removed-decoration-style, var(--dl-row-decoration-style, solid));
+  }
+}
+
+.diff-appearance.modal-card {
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+}
+
+.diff-appearance .diff-appearance__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.diff-appearance .diff-appearance__full {
+  grid-column: 1 / -1;
+}
+
+.diff-appearance .diff-appearance__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.diff-appearance .diff-appearance__preview {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.diff-appearance__error {
+  color: var(--del-text);
+}
+
+@media (max-width: 500px) {
+  .diff-appearance.modal-card {
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+}
+
+.diff-appearance .diff-appearance__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -542,6 +542,20 @@ export function DiffSidebar({
               onOptionsChange({ ...options, ignoreLineEndings })
             }
           />
+          <Checkbox
+            label="Ignore quote style"
+            checked={options.ignoreQuoteStyle === true}
+            onChange={(ignoreQuoteStyle) =>
+              onOptionsChange({ ...options, ignoreQuoteStyle })
+            }
+          />
+          <Checkbox
+            label="Ignore dash style"
+            checked={options.ignoreDashStyle === true}
+            onChange={(ignoreDashStyle) =>
+              onOptionsChange({ ...options, ignoreDashStyle })
+            }
+          />
           <Select
             ariaLabel="Context lines"
             value={String(options.context)}

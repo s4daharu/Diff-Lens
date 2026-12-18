@@ -11,6 +11,9 @@ import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { SessionNameModal } from './components/SessionNameModal';
 import { SavedComparisonsDialog } from './components/SavedComparisonsDialog';
 import { TextDialog } from './components/TextDialog';
+import { AiSummaryDialog } from './components/AiSummaryDialog';
+import { TextReviewDialog } from './components/TextReviewDialog';
+import { DiffAppearanceDialog } from './components/DiffAppearanceDialog';
 import { PrintReport } from './components/PrintReport';
 import { ImageComparison } from './components/ImageComparison';
 import { SwapIcon } from './components/Icons';
@@ -29,6 +32,7 @@ import {
   storageKeys,
 } from './lib/storage';
 import { SAMPLE_CHANGED, SAMPLE_ORIGINAL } from './lib/sample';
+import { buildTextDiffXlsx, TEXT_DIFF_XLSX_MIME } from './lib/textDiffXlsx';
 import {
   applyContext,
   buildHtmlDiffReport,
@@ -61,6 +65,8 @@ import {
   type ComparisonSession,
   type CreateComparisonSessionInput,
 } from './lib/session';
+import { createShareLink, parseShareFragment } from './lib/shareLink';
+import { diffAppearanceStyle, loadDiffAppearance, saveDiffAppearance } from './lib/diffAppearance';
 import {
   addSavedComparison, deleteSavedComparison, listSavedComparisons,
   readSavedComparison, updateSavedComparison, type SavedComparison,
@@ -74,6 +80,7 @@ interface WorkerResponse {
   ok: boolean;
   result?: DiffResult;
   patch?: string;
+  patchUnavailableReason?: string;
   error?: string;
 }
 
@@ -127,6 +134,8 @@ interface ComparisonInput extends MergeSnapshot {
 
 type SessionSnapshot = Omit<CreateComparisonSessionInput, 'name'>;
 type SaveStatus = 'unsaved' | 'saving' | 'saved' | 'checking';
+type IncomingShare = { hash: string; session: ComparisonSession | null };
+type OutgoingShare = { link: string } | { error: string };
 const narrowScreenQuery = '(max-width: 900px)';
 
 function subscribeToScreen(callback: () => void) {
@@ -162,6 +171,7 @@ function usePersistedState<T>(
   key: string,
   fallback: T,
   sanitize?: (raw: unknown) => T,
+  deferPersistence?: { current: boolean },
 ): [T, (v: T) => void] {
   const [value, setValue] = useState<T>(() => {
     const raw = loadJson(key, null);
@@ -171,9 +181,9 @@ function usePersistedState<T>(
   const setPersisted = useCallback(
     (next: T) => {
       setValue(next);
-      save(key, next);
+      if (!deferPersistence?.current) save(key, next);
     },
-    [key],
+    [key, deferPersistence],
   );
   return [value, setPersisted];
 }
@@ -184,6 +194,8 @@ function sanitizeOptions(raw: unknown): DiffOptions {
     ignoreCase: o.ignoreCase === true,
     ignoreWhitespace: o.ignoreWhitespace === true,
     ignoreLineEndings: o.ignoreLineEndings === true,
+    ignoreQuoteStyle: o.ignoreQuoteStyle === true,
+    ignoreDashStyle: o.ignoreDashStyle === true,
     context:
       o.context === 'all'
         ? 'all'
@@ -212,10 +224,15 @@ export default function App() {
   const [oldText, setOldText] = useState(draft.oldText);
   const [newText, setNewText] = useState(draft.newText);
   const [hasCompared, setHasCompared] = useState(draft.compared);
+  // Opening a shared comparison does not rewrite this browser's draft or
+  // preferences. It stays in memory unless the user explicitly saves a copy.
+  const sharedWorkspace = useRef(false);
+  const newDraftAwaitingInput = useRef(false);
   const [options, setOptions] = usePersistedState<DiffOptions>(
     storageKeys.options,
     DEFAULT_OPTIONS,
     sanitizeOptions,
+    sharedWorkspace,
   );
   const [viewPreference, setViewPreference] = useState<ViewMode | null>(() => {
     const stored = loadString(storageKeys.viewMode, '');
@@ -223,12 +240,13 @@ export default function App() {
   });
   const setViewMode = useCallback((mode: ViewMode) => {
     setViewPreference(mode);
-    save(storageKeys.viewMode, mode);
+    if (!sharedWorkspace.current) save(storageKeys.viewMode, mode);
   }, []);
   const [wrapPreference, setWrap] = usePersistedState<boolean | null>(
     storageKeys.wrap,
     null,
     (v) => typeof v === 'boolean' ? v : null,
+    sharedWorkspace,
   );
   const viewMode = viewPreference ?? (narrow ? 'inline' : 'side-by-side');
   const wrap = wrapPreference ?? narrow;
@@ -236,6 +254,7 @@ export default function App() {
     storageKeys.lineNumbers,
     true,
     (v) => v === true,
+    sharedWorkspace,
   );
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
   const [comparisonType, setComparisonType] =
@@ -248,12 +267,30 @@ export default function App() {
   const [comparisonError, setComparisonError] = useState<string | null>(null);
   const [computing, setComputing] = useState(false);
   const [patch, setPatch] = useState<string | null>(null);
+  const [patchUnavailableReason, setPatchUnavailableReason] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [copiedMarkdown, setCopiedMarkdown] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [toastUndo, setToastUndo] = useState<(() => void) | null>(null);
   const [globalDrag, setGlobalDrag] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [aiSummaryTarget, setAiSummaryTarget] = useState<DiffResult | null>(null);
+  const [textReviewOpen, setTextReviewOpen] = useState(false);
+  const [textReviewAnchor, setTextReviewAnchor] = useState<{ side: 'original' | 'changed'; line: number } | null>(null);
+  const [hasReviewNotes, setHasReviewNotes] = useState(false);
+  const hasReviewNotesRef = useRef(false);
+  const setReviewNotesPresence = useCallback((present: boolean) => {
+    hasReviewNotesRef.current = present;
+    setHasReviewNotes(present);
+  }, []);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [diffAppearance, setDiffAppearance] = useState(loadDiffAppearance);
+  const [reviewWorkspaceKey, setReviewWorkspaceKey] = useState(0);
+  const resetTextReview = useCallback(() => {
+    setTextReviewOpen(false);
+    setTextReviewAnchor(null);
+    setReviewWorkspaceKey(key => key + 1);
+  }, []);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchSelection, setSearchSelection] = useState<{
@@ -275,10 +312,14 @@ export default function App() {
   const [savedContent, setSavedContent] = useState<{ id: string; snapshot: SessionSnapshot } | null>(null);
   const [saving, setSaving] = useState<{ id: string; snapshot: SessionSnapshot } | null>(null);
   const [replaceRequest, setReplaceRequest] = useState<string | null>(null);
+  const [incomingShare, setIncomingShare] = useState<IncomingShare | null>(null);
+  const [outgoingShare, setOutgoingShare] = useState<OutgoingShare | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
   const [syntaxEnabled, setSyntaxEnabled] = usePersistedState(
     storageKeys.syntax,
     true,
     (v) => v === true,
+    sharedWorkspace,
   );
   const [syntaxLanguage, setSyntaxLanguage] = useState(() => normalizeSyntaxLanguage(draft.syntaxLanguage));
   const [tokenizer, setTokenizer] = useState<LineTokenizer | null>(null);
@@ -310,6 +351,7 @@ export default function App() {
   const replaceResolver = useRef<((confirmed: boolean) => void) | null>(null);
   const replacementInFlight = useRef(false);
   const importRequestId = useRef(0);
+  const incomingShareEpoch = useRef(0);
   const savedRevision = useRef<{ id: string; value: string } | null>(
     draft.savedId && draft.savedRevision ? { id: draft.savedId, value: draft.savedRevision } : null,
   );
@@ -343,6 +385,8 @@ export default function App() {
     ...(options.ignoreWhitespace ? ['Whitespace'] : []),
     ...(options.ignoreCase ? ['Case'] : []),
     ...(options.ignoreLineEndings ? ['Line endings'] : []),
+    ...(options.ignoreQuoteStyle ? ['Quote style'] : []),
+    ...(options.ignoreDashStyle ? ['Dash style'] : []),
   ];
   const ruleCount = options.ignoreRules.filter((rule) => rule.enabled).length;
   if (ruleCount > 0) activeFilters.push(`${ruleCount} custom ${ruleCount === 1 ? 'rule' : 'rules'}`);
@@ -378,6 +422,7 @@ export default function App() {
       setResult(msg.result ?? null);
       setResultInput(requestInput);
       setPatch(msg.patch ?? null);
+      setPatchUnavailableReason(msg.patchUnavailableReason ?? null);
     };
     w.onerror = () => {
       if (workerRef.current !== w) return;
@@ -619,7 +664,14 @@ export default function App() {
   }, [comparisonType, showToast]);
 
   useEffect(() => {
+    if (sharedWorkspace.current) return;
     const persist = () => {
+      if (sharedWorkspace.current) return;
+      if (newDraftAwaitingInput.current) {
+        if (!sourceReady.old && !sourceReady.new) return;
+        newDraftAwaitingInput.current = false;
+        save(storageKeys.options, options);
+      }
       const next: TextDraft = {
         oldText, newText, names: fileNames, ready: sourceReady,
         compared: hasCompared, savedId: activeSavedId, sessionName,
@@ -634,7 +686,23 @@ export default function App() {
       window.clearTimeout(timer);
       window.removeEventListener('pagehide', persist);
     };
-  }, [oldText, newText, fileNames, sourceReady, hasCompared, activeSavedId, draftSavedRevision, sessionName, syntaxLanguage]);
+  }, [oldText, newText, fileNames, sourceReady, hasCompared, activeSavedId, draftSavedRevision, sessionName, syntaxLanguage, options]);
+
+  useEffect(() => {
+    const inspect = () => {
+      incomingShareEpoch.current++;
+      const hash = window.location.hash;
+      try {
+        const session = parseShareFragment(hash);
+        setIncomingShare(session ? { hash, session } : null);
+      } catch {
+        setIncomingShare({ hash, session: null });
+      }
+    };
+    inspect();
+    window.addEventListener('hashchange', inspect);
+    return () => window.removeEventListener('hashchange', inspect);
+  }, []);
 
   useEffect(() => {
     if (!savedOpen && !activeSavedId) return;
@@ -728,8 +796,10 @@ export default function App() {
     replacementInFlight.current = true;
     try {
       const pending = flushAutosave();
-      const confirmed = pending ? await pending
-        : (!sourceReady.old && !sourceReady.new) || saveStatus === 'saved'
+      const savedPending = pending ? await pending : null;
+      if (savedPending === false) return false;
+      const confirmed = !hasReviewNotesRef.current && (savedPending === true ||
+        (!sourceReady.old && !sourceReady.new) || saveStatus === 'saved')
           ? true : await new Promise<boolean>((resolve) => {
             replaceResolver.current = resolve;
             setReplaceRequest(action);
@@ -782,8 +852,13 @@ export default function App() {
   }, [oldText, newText]);
 
   const handleNewDiff = useCallback(async () => {
-    if (!await allowReplace('Start a new comparison?')) return;
-    importRequestId.current++;
+    if (!await allowReplace(sharedWorkspace.current
+      ? 'Start a new comparison? Its text will replace this browser’s draft.'
+      : 'Start a new comparison?')) return;
+    resetTextReview();
+    const previousWasShared = sharedWorkspace.current;
+    newDraftAwaitingInput.current = previousWasShared;
+    const clearRequestId = ++importRequestId.current;
     const hadSources = sourceReady.old || sourceReady.new;
     const prevOld = oldText;
     const prevNew = newText;
@@ -797,6 +872,7 @@ export default function App() {
     setHasCompared(false);
     setActiveSavedId(null);
     setOptions(DEFAULT_OPTIONS);
+    sharedWorkspace.current = false;
     setSyntaxLanguage('auto');
     lastVisibleContextRef.current = DEFAULT_OPTIONS.context;
     setFileNames({ old: null, new: null });
@@ -819,6 +895,14 @@ export default function App() {
       window.clearTimeout(toastTimerRef.current);
       setToast('Cleared');
       const undo = () => {
+        const now = currentWorkspace.current;
+        if (clearRequestId !== importRequestId.current || now.comparisonType !== 'text' ||
+          now.sessionSnapshot.oldReady || now.sessionSnapshot.newReady || now.hasCompared) {
+          showToast('The workspace changed after clearing. Your current edits were kept.');
+          return;
+        }
+        sharedWorkspace.current = previousWasShared;
+        newDraftAwaitingInput.current = false;
         setOldText(prevOld);
         setNewText(prevNew);
         setFileNames(prevNames);
@@ -851,11 +935,16 @@ export default function App() {
     activeSavedId,
     hasCompared,
     allowReplace,
+    resetTextReview,
+    showToast,
     syntaxLanguage,
   ]);
 
   const handleLoadSample = useCallback(async () => {
     if (!await allowReplace('Replace these sources with sample text?')) return;
+    resetTextReview();
+    sharedWorkspace.current = false;
+    newDraftAwaitingInput.current = false;
     importRequestId.current++;
     setOldText(SAMPLE_ORIGINAL);
     setNewText(SAMPLE_CHANGED);
@@ -868,10 +957,13 @@ export default function App() {
     setExpandedIndices(new Set());
     setMergePast([]);
     setMergeFuture([]);
-  }, [allowReplace]);
+  }, [allowReplace, resetTextReview]);
 
   const handleSelectPreset = useCallback(async (preset: SamplePreset) => {
     if (!await allowReplace(`Open the ${preset.label} sample?`)) return;
+    resetTextReview();
+    sharedWorkspace.current = false;
+    newDraftAwaitingInput.current = false;
     importRequestId.current++;
     setResult(null);
     setResultInput(null);
@@ -887,7 +979,7 @@ export default function App() {
     setExpandedIndices(new Set());
     setMergePast([]);
     setMergeFuture([]);
-  }, [allowReplace]);
+  }, [allowReplace, resetTextReview]);
 
   const handleSwap = useCallback(() => {
     setOldText(newText);
@@ -935,9 +1027,12 @@ export default function App() {
   }, []);
 
   const restoreSession = useCallback(
-    (session: ComparisonSession, entry?: SavedComparison) => {
+    (session: ComparisonSession, entry?: SavedComparison, fromLink = false) => {
+      resetTextReview();
       const { original, changed } = session.sources;
       const preferences = session.preferences;
+      sharedWorkspace.current = fromLink;
+      newDraftAwaitingInput.current = false;
 
       setResult(null);
       setResultInput(null);
@@ -982,11 +1077,36 @@ export default function App() {
       setLineNumbers,
       setOptions,
       setSyntaxEnabled,
+      resetTextReview,
       setViewMode,
       setWrap,
       showToast,
     ],
   );
+
+  const consumeShare = (share: IncomingShare): boolean => {
+    if (window.location.hash !== share.hash) return false;
+    const url = new URL(window.location.href);
+    url.hash = '';
+    try {
+      window.history.replaceState(window.history.state, '', url.href);
+    } catch {
+      showToast('Could not clear the link from the address bar. The workspace was kept.');
+      return false;
+    }
+    setIncomingShare(null);
+    return true;
+  };
+
+  const openIncomingShare = async (share: IncomingShare) => {
+    if (!share.session || !consumeShare(share)) return;
+    const epoch = ++incomingShareEpoch.current;
+    const requestId = ++importRequestId.current;
+    if (!await currentAllowReplace.current('Open this shared comparison?') ||
+      epoch !== incomingShareEpoch.current || requestId !== importRequestId.current ||
+      window.location.hash !== '') return;
+    restoreSession(share.session, undefined, true);
+  };
 
   const handleImportSession = useCallback(async (file: File) => {
     const requestId = ++importRequestId.current;
@@ -1013,6 +1133,7 @@ export default function App() {
     const entry = await addSavedComparison(
       session, autosave,
     );
+    sharedWorkspace.current = false;
     lastLocalSave.current = { id: entry.id, snapshot };
     savedRevision.current = { id: entry.id, value: entry.savedAt };
     setSavedContent({ id: entry.id, snapshot });
@@ -1064,12 +1185,36 @@ export default function App() {
   };
 
   const handleDownloadPatch = useCallback(() => {
-    if (!freshResult || patch === null) return;
+    if (!freshResult) return;
+    if (patch === null) {
+      if (patchUnavailableReason) showToast(patchUnavailableReason);
+      return;
+    }
     const blob = new Blob([patch], { type: 'text/plain' });
     const base = (name: string | null) =>
       name ? name.replace(/\.[^./\\]+$/, '') : 'diff';
     triggerDownload(blob, `${base(fileNames.new)}.patch`);
-  }, [freshResult, patch, fileNames.new, triggerDownload]);
+  }, [freshResult, patch, patchUnavailableReason, showToast, fileNames.new, triggerDownload]);
+
+  const openOutgoingShare = () => {
+    setShareCopied(false);
+    try {
+      const session = createComparisonSession({ ...sessionSnapshot, viewMode, wrap, name: initialSessionName });
+      setOutgoingShare({ link: createShareLink(window.location.href, session) });
+    } catch (error) {
+      setOutgoingShare({ error: error instanceof Error ? error.message : 'Export a session file instead.' });
+    }
+  };
+
+  const copyShareLink = async (link: string) => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setShareCopied(true);
+      showToast('Copied comparison link to clipboard.');
+    } catch {
+      showToast('Could not access the clipboard. Export a session file instead.');
+    }
+  };
 
   const handleSaveSession = useCallback(
     (name: string) => {
@@ -1126,6 +1271,25 @@ export default function App() {
       name ? name.replace(/\.[^./\\]+$/, '') : 'diff';
     triggerDownload(blob, `${base(fileNames.new)}-report.html`);
   }, [freshResult, result, options, expandedIndices, fileNames, triggerDownload]);
+
+  const handleExportExcel = useCallback(() => {
+    if (comparisonType !== 'text' || !freshResult || !result || result.aborted) return;
+    try {
+      const bytes = buildTextDiffXlsx({
+        result, options, oldName: fileNames.old, newName: fileNames.new,
+      });
+      const base = (fileNames.new ?? 'diff').replace(/\.[^./\\]+$/, '').replace(/[/\\\r\n\t]/g, '_').trim();
+      triggerDownload(new Blob([bytes], { type: TEXT_DIFF_XLSX_MIME }), `${base || 'diff'}-report.xlsx`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not export Excel report.');
+    }
+  }, [comparisonType, freshResult, result, options, fileNames, triggerDownload, showToast]);
+
+  useEffect(() => {
+    if (comparisonType !== 'text' || !freshResult || result !== aiSummaryTarget) {
+      setAiSummaryTarget(null);
+    }
+  }, [aiSummaryTarget, comparisonType, freshResult, result]);
 
   const handleExpandGap = useCallback(
     (startRow: number, endRow: number) => {
@@ -1723,7 +1887,8 @@ export default function App() {
   );
 
   return (
-    <div className={`app${comparisonType === 'text' ? ' app--text' : ''}${printReport ? ' app--print-report' : ''}`}>
+    <div className={`app${comparisonType === 'text' ? ' app--text' : ''}${printReport ? ' app--print-report' : ''}`}
+      style={comparisonType === 'text' ? diffAppearanceStyle(diffAppearance, theme) : undefined}>
       <a href="#main-content" className="skip-link">
         Skip to diff
       </a>
@@ -1738,6 +1903,8 @@ export default function App() {
           if (nextType === comparisonType) return;
           importRequestId.current++;
           setComparisonType(nextType);
+          setTextReviewOpen(false);
+          setAppearanceOpen(false);
           setGlobalDrag(false);
           setShortcutsOpen(false);
           setSearchOpen(false);
@@ -1746,6 +1913,7 @@ export default function App() {
           setAdvancedFiltersRequest(0);
           setSavedOpen(false);
           setSessionNameDialogOpen(false);
+          setOutgoingShare(null);
           setPrintReport(null);
         }}
         onNewDiff={
@@ -1865,9 +2033,19 @@ export default function App() {
                 onDownloadPatch={handleDownloadPatch}
                 onCopyMarkdown={handleCopyMarkdown}
                 onExportHtml={handleExportHtml}
+                onExportExcel={handleExportExcel}
+                onOpenAiSummary={() => {
+                  if (freshResult && result && !result.aborted) setAiSummaryTarget(result);
+                }}
+                onOpenTextReview={() => {
+                  setTextReviewAnchor(null);
+                  setTextReviewOpen(true);
+                }}
+                onOpenAppearance={() => setAppearanceOpen(true)}
                 onPrintReport={handlePrintReport}
                 reportReady={freshResult}
                 onSaveSession={() => setSessionNameDialogOpen(true)}
+                onShare={openOutgoingShare}
                 onCopySource={handleCopySource}
                 onDownloadSource={handleDownloadSource}
                 canUndoMerge={mergePast.length > 0}
@@ -1875,6 +2053,7 @@ export default function App() {
                 onUndoMerge={handleUndoMerge}
                 onRedoMerge={handleRedoMerge}
                 patchReady={freshResult && patch !== null}
+                patchUnavailableReason={freshResult ? patchUnavailableReason : null}
                 copied={copied}
                 copiedMarkdown={copiedMarkdown}
               />
@@ -1905,6 +2084,10 @@ export default function App() {
                    mergeDisabled={!freshResult}
                   onExpandGap={handleExpandGap}
                   onCopyNotice={showToast}
+                  onReviewLine={freshResult ? (side, line) => {
+                    setTextReviewAnchor({ side, line });
+                    setTextReviewOpen(true);
+                  } : undefined}
                   getTokens={getTokens}
                 />
               )}
@@ -2015,6 +2198,97 @@ export default function App() {
         onSave={handleSaveSession}
       />
 
+      {comparisonType === 'text' && freshResult && result && result === aiSummaryTarget && (
+        <AiSummaryDialog
+          result={result}
+          options={options}
+          selection={currentSection &&
+            visibleRows[currentSection.rowIndex] && visibleRows[currentSection.endRowIndex]
+            ? { first: visibleRows[currentSection.rowIndex]!, last: visibleRows[currentSection.endRowIndex]! }
+            : null}
+          onClose={() => setAiSummaryTarget(null)}
+        />
+      )}
+      <TextReviewDialog
+        open={comparisonType === 'text' && hasCompared && textReviewOpen}
+        onClose={() => setTextReviewOpen(false)}
+        oldText={oldText}
+        newText={newText}
+        workspaceKey={reviewWorkspaceKey}
+        result={comparisonType === 'text' && freshResult && result && !result.aborted ? result : null}
+        selectedSection={currentSection}
+        visibleRows={visibleRows}
+        initialAnchor={textReviewAnchor}
+        onNotesPresenceChange={setReviewNotesPresence}
+      />
+      {comparisonType === 'text' && appearanceOpen && (
+        <DiffAppearanceDialog
+          appearance={diffAppearance}
+          theme={theme}
+          onApply={value => {
+            setDiffAppearance(value);
+            saveDiffAppearance(value);
+            setAppearanceOpen(false);
+          }}
+          onClose={() => setAppearanceOpen(false)}
+        />
+      )}
+      {comparisonType === 'text' && outgoingShare && (
+        <TextDialog labelId="share-text-title" descriptionId="share-text-description"
+          className="text-confirm modal-card" onClose={() => setOutgoingShare(null)}>
+          <header className="modal-header">
+            <div className="modal-title"><h3 id="share-text-title">Share comparison link</h3></div>
+          </header>
+          <div className="modal-body">
+            <p id="share-text-description">
+              {'error' in outgoingShare ? outgoingShare.error :
+                'The link contains both texts, filenames, and comparison settings. Anyone with the link can read them. It is not encrypted; share it only with people you trust.'}
+            </p>
+            {shareCopied && <p role="status">Link copied.</p>}
+          </div>
+          <footer className="modal-footer">
+            <button type="button" className="btn" data-dialog-focus
+              onClick={() => setOutgoingShare(null)}>Close</button>
+            <button type="button" className="btn" onClick={() => {
+              setOutgoingShare(null);
+              setSessionNameDialogOpen(true);
+            }}>Export session file</button>
+            {'link' in outgoingShare && (
+              <button type="button" className="btn btn--primary"
+                onClick={() => { void copyShareLink(outgoingShare.link); }}>Copy link</button>
+            )}
+          </footer>
+        </TextDialog>
+      )}
+
+      {comparisonType === 'text' && incomingShare && !replaceRequest && !outgoingShare &&
+        !sessionNameDialogOpen && !savedOpen && !shortcutsOpen && !textReviewOpen &&
+        !aiSummaryTarget && !appearanceOpen && !(sidebarOpen && narrow) && (
+        <TextDialog labelId="receive-share-title" descriptionId="receive-share-description"
+          className="text-confirm modal-card" onClose={() => { consumeShare(incomingShare); }}>
+          <header className="modal-header">
+            <div className="modal-title"><h3 id="receive-share-title">
+              {incomingShare.session ? 'Open shared comparison?' : 'Comparison link unavailable'}
+            </h3></div>
+          </header>
+          <div className="modal-body">
+            <p id="receive-share-description">
+              {incomingShare.session
+                ? 'Open the texts and settings from this link. They will not replace your saved draft or be saved on this device unless you save a copy.'
+                : 'This comparison link is invalid or unsupported. Your workspace has not changed.'}
+            </p>
+          </div>
+          <footer className="modal-footer">
+            <button type="button" className="btn" data-dialog-focus
+              onClick={() => { consumeShare(incomingShare); }}>Dismiss</button>
+            {incomingShare.session && (
+              <button type="button" className="btn btn--primary"
+                onClick={() => { void openIncomingShare(incomingShare); }}>Open comparison</button>
+            )}
+          </footer>
+        </TextDialog>
+      )}
+
       {comparisonType === 'text' && savedOpen && (
         <SavedComparisonsDialog
           entries={[...savedEntries].sort((a, b) => b.savedAt.localeCompare(a.savedAt))}
@@ -2055,7 +2329,9 @@ export default function App() {
             <div className="modal-title"><h3 id="replace-text-title">{replaceRequest}</h3></div>
           </header>
           <div className="modal-body">
-            <p>This workspace has unsaved changes. Keep editing to save a copy, or discard the changes and continue.</p>
+            <p>{hasReviewNotes
+              ? 'Replacing this comparison clears its local line notes. Keep editing to export attached notes, or discard them and continue.'
+              : 'This workspace has unsaved changes. Keep editing to save a copy, or discard the changes and continue.'}</p>
           </div>
           <footer className="modal-footer">
             <button type="button" className="btn btn--primary" data-dialog-focus

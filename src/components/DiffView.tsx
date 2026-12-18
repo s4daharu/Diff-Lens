@@ -5,6 +5,8 @@ import type { ChangeSection } from '../lib/changeSections';
 import type { DiffSearchMatch, LineSearch, SearchRange, SearchSide } from '../lib/diffSearch';
 import type { MergeDirection } from '../lib/mergeSections';
 import { buildVirtualOffsets, getVirtualRange } from '../lib/virtualRows';
+import { chooseReviewEntry, lineReviewTargets, unifiedLineReviewScope, type LineReviewTarget, type ReviewLineSide } from '../lib/lineReviewTargets';
+import './diffLineReview.css';
 import { MergeButtons } from './MergeButtons';
 import {
   CopyIcon,
@@ -12,6 +14,7 @@ import {
   ExpandAllIcon,
   ExpandDownIcon,
   ExpandUpIcon,
+  PencilIcon,
 } from './Icons';
 
 export interface ChangeJump {
@@ -37,6 +40,7 @@ interface DiffViewProps {
   mergeDisabled?: boolean;
   onExpandGap?: (startRow: number, endRow: number, count: number) => void;
   onCopyNotice?: (msg: string) => void;
+  onReviewLine?: (side: ReviewLineSide, line: number) => void;
   getTokens?: ((line: string) => ThemedToken[] | null) | null;
 }
 
@@ -452,7 +456,7 @@ function LineText({
       match = matches?.next().value as SearchRange | undefined;
     }
     if (cursor < offset) parts.push(text.slice(cursor - start));
-    return <span key={index} className={className} style={color ? { color } : undefined}>{parts}</span>;
+    return <span key={index} className={className} style={color ? { color: `var(--dl-row-fg, ${color})` } : undefined}>{parts}</span>;
   });
 }
 
@@ -502,6 +506,71 @@ function revealSearchMark(scroller: HTMLDivElement | null) {
   };
 }
 
+type ReviewLineAction = NonNullable<DiffViewProps['onReviewLine']>;
+
+function useLineReviewNavigation(onReviewLine: DiffViewProps['onReviewLine']) {
+  const [focused, setFocused] = useState<string | null>(null);
+  // One tab stop for the rendered diff. Arrow navigation reaches the other
+  // actions without adding hundreds of Tab stops to the virtualized rows.
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!onReviewLine || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    // R is a direct entry from the keyboard-focusable scroll region, also
+    // useful when the current virtual window has moved since the last focus.
+    const direct = target === event.currentTarget && event.key.toLowerCase() === 'r';
+    const offset = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1
+      : event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 0;
+    if (!direct && (!offset || !target.matches('button[data-line-review]'))) return;
+    const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button[data-line-review]')];
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const next = direct ? buttons.find(button => {
+      const row = button.closest('.diff-row')?.getBoundingClientRect();
+      return row && row.bottom > bounds.top && row.top < bounds.bottom;
+    }) : buttons[buttons.indexOf(target as HTMLButtonElement) + offset];
+    if (!next) return;
+    event.preventDefault();
+    event.stopPropagation();
+    // The destination is usually hidden until its row receives focus.
+    next.dataset.reviewJump = '';
+    next.focus();
+    delete next.dataset.reviewJump;
+  };
+  return { focused, setFocused, onKeyDown };
+}
+
+function LineReviewButton({
+  target, entry, onFocus, onReview, labelSide = false,
+}: {
+  target: LineReviewTarget;
+  entry: string | null;
+  onFocus: (key: string) => void;
+  onReview: ReviewLineAction;
+  labelSide?: boolean;
+}) {
+  const description = 'Add review note to ' + target.side + ' line ' + target.line;
+  return <button
+    type="button"
+    className="cell-review-btn"
+    data-line-review={target.key}
+    data-review-entry={entry === target.key ? '' : undefined}
+    tabIndex={entry === target.key ? 0 : -1}
+    aria-label={description}
+    title={description}
+    onFocus={() => onFocus(target.key)}
+    onClick={event => {
+      event.stopPropagation();
+      // Preserve the exact focus origin also in browsers that don't focus
+      // buttons on a pointer click. TextDialog can return to it on close.
+      event.currentTarget.focus({ preventScroll: true });
+      onReview(target.side, target.line);
+    }}
+  >
+    <PencilIcon size={12} />
+    {labelSide && <span aria-hidden="true">{target.side === 'original' ? 'O' : 'C'}</span>}
+  </button>;
+}
+
 const RowSide = memo(function RowSide({
   row,
   side,
@@ -509,6 +578,9 @@ const RowSide = memo(function RowSide({
   search,
   activeMatch,
   onCopy,
+  reviewEntry,
+  onReviewFocus,
+  onReviewLine,
   getTokens,
 }: {
   row: DiffRow;
@@ -517,6 +589,9 @@ const RowSide = memo(function RowSide({
   search?: LineSearch | null;
   activeMatch?: SearchRange;
   onCopy?: (text: string) => void;
+  reviewEntry?: string | null;
+  onReviewFocus?: (key: string) => void;
+  onReviewLine?: ReviewLineAction;
   getTokens?: ((line: string) => ThemedToken[] | null) | null;
 }) {
   const isOld = side === 'old';
@@ -524,6 +599,7 @@ const RowSide = memo(function RowSide({
   const num = isOld ? row.oldNum : row.newNum;
   const spans = isOld ? row.oldSpans : row.newSpans;
   const [copied, setCopied] = useState(false);
+  const reviewTarget = onReviewLine && lineReviewTargets(row, isOld ? 'original' : 'changed')[0];
 
   if (line === null) {
     return (
@@ -554,6 +630,9 @@ const RowSide = memo(function RowSide({
           <LineText line={line} spans={spans} tokens={getTokens?.(line)}
             search={search} activeMatch={activeMatch} />
         </span>
+        {reviewTarget && onReviewLine && onReviewFocus && (
+          <LineReviewButton target={reviewTarget} entry={reviewEntry ?? null} onFocus={onReviewFocus} onReview={onReviewLine} />
+        )}
         <button
           type="button"
           className={`cell-copy-btn ${copied ? 'cell-copy-btn--copied' : ''}`}
@@ -809,9 +888,11 @@ function SideBySide({
   mergeDisabled,
   onExpandGap,
   onCopyNotice,
+  onReviewLine,
   getTokens,
 }: DiffViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const review = useLineReviewNavigation(onReviewLine);
   const touchControls = useTouchControls();
   const hasMerge = Boolean(onMergeSection);
   const estimateHeight = useCallback(
@@ -840,6 +921,9 @@ function SideBySide({
   });
 
   const renderedRows = rows.slice(virtual.start, virtual.end);
+  const reviewEntry = onReviewLine ? chooseReviewEntry(renderedRows.map((row, i) => ({
+    index: i + virtual.start, targets: lineReviewTargets(row),
+  })), review.focused, activeChangeRowIndex) : null;
 
   return (
     <div
@@ -854,6 +938,7 @@ function SideBySide({
         Changed rows are announced when change-section navigation moves focus.
         The difference minimap is keyboard accessible with arrow, Page Up and
         Page Down, Home, and End keys.
+        {onReviewLine && ' Press R in the diff lines to start reviewing a visible line. Use arrow keys between review actions and Enter to open a line note.'}
       </p>
       <div className="diff-col-head">
         {lineNumbers && <span className="ln ln--head" />}
@@ -867,6 +952,8 @@ function SideBySide({
         className={`diff-scroll ${wrap ? 'diff-scroll--wrap' : ''}`}
         tabIndex={0}
         aria-label="Side-by-side diff lines"
+        aria-describedby="side-diff-help"
+        onKeyDown={onReviewLine ? review.onKeyDown : undefined}
       >
         <div
           className="diff-rows-container"
@@ -900,6 +987,11 @@ function SideBySide({
                 aria-label={
                   row.kind === 'equal' ? undefined : describeDiffRow(row)
                 }
+                onFocus={event => {
+                  if (onReviewLine && event.target === event.currentTarget) {
+                    review.setFocused(lineReviewTargets(row)[0]?.key ?? null);
+                  }
+                }}
                 data-diff-row-index={i}
                 className={`diff-row diff-row--${row.kind}${
                   row.moveRole ? ` diff-row--moved-${row.moveRole}` : ''
@@ -919,6 +1011,9 @@ function SideBySide({
                   activeMatch={searchTarget?.visibleIndex === i && searchTarget.side === 'old'
                     ? searchTarget : undefined}
                   onCopy={onCopyNotice}
+                  reviewEntry={reviewEntry}
+                  onReviewFocus={review.setFocused}
+                  onReviewLine={onReviewLine}
                   getTokens={getTokens}
                 />
                 <RowMergeSlot section={sectionsAtStart?.get(i)}
@@ -931,6 +1026,9 @@ function SideBySide({
                   activeMatch={searchTarget?.visibleIndex === i && searchTarget.side === 'new'
                     ? searchTarget : undefined}
                   onCopy={onCopyNotice}
+                  reviewEntry={reviewEntry}
+                  onReviewFocus={review.setFocused}
+                  onReviewLine={onReviewLine}
                   getTokens={getTokens}
                 />
               </div>
@@ -975,9 +1073,11 @@ function InlineView({
   mergeDisabled,
   onExpandGap,
   onCopyNotice,
+  onReviewLine,
   getTokens,
 }: DiffViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const review = useLineReviewNavigation(onReviewLine);
   const touchControls = useTouchControls();
   const hasMerge = Boolean(onMergeSection);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
@@ -1075,6 +1175,9 @@ function InlineView({
   };
 
   const renderedRows = expandedRows.slice(virtual.start, virtual.end);
+  const reviewEntry = onReviewLine ? chooseReviewEntry(renderedRows.map(item => ({
+    index: item.parentRowIndex, targets: lineReviewTargets(item.row, unifiedLineReviewScope(item.row, item.sign, item.subIndex, !!search)),
+  })), review.focused, activeChangeRowIndex) : null;
 
   return (
     <div
@@ -1089,6 +1192,7 @@ function InlineView({
         Changed rows are announced when change-section navigation moves focus.
         The difference minimap is keyboard accessible with arrow, Page Up and
         Page Down, Home, and End keys.
+        {onReviewLine && ' Press R in the diff lines to start reviewing a visible line. Use arrow keys between review actions and Enter to open a line note.'}
       </p>
       <div className="diff-col-head diff-col-head--inline">
         <span className="diff-merge-heading" aria-hidden="true" />
@@ -1102,6 +1206,8 @@ function InlineView({
         className={`diff-scroll ${wrap ? 'diff-scroll--wrap' : ''}`}
         tabIndex={0}
         aria-label="Inline diff lines"
+        aria-describedby="inline-diff-help"
+        onKeyDown={onReviewLine ? review.onKeyDown : undefined}
       >
         <div
           className="diff-rows-container"
@@ -1141,6 +1247,8 @@ function InlineView({
                   : 'deleted'
                 : row.kind;
             const isCopied = copiedIdx === i;
+            const reviewTargets = onReviewLine
+              ? lineReviewTargets(row, unifiedLineReviewScope(row, sign, subIndex, !!search)) : [];
 
             return (
               <div
@@ -1163,8 +1271,13 @@ function InlineView({
                     ? undefined
                     : describeInlineRow(row, sign, oldNum, newNum)
                 }
+                onFocus={event => {
+                  if (onReviewLine && event.target === event.currentTarget) {
+                    review.setFocused(reviewTargets[0]?.key ?? null);
+                  }
+                }}
                 data-diff-row-index={parentRowIndex}
-                className={`diff-row diff-row--${kind}${
+                className={`diff-row diff-row--${kind}${row.kind === 'modified' ? ' diff-row--modified-part' : ''}${
                   row.moveRole ? ` diff-row--moved-${row.moveRole}` : ''
                 } ${
                   activeChangeRowIndex != null &&
@@ -1201,6 +1314,10 @@ function InlineView({
                       search={search} activeMatch={searchTarget?.visibleIndex === parentRowIndex
                         && searchTarget.side === side ? searchTarget : undefined} />
                   </span>
+                  {onReviewLine && reviewTargets.map(target => (
+                    <LineReviewButton key={target.key} target={target} entry={reviewEntry}
+                      onFocus={review.setFocused} onReview={onReviewLine} labelSide={reviewTargets.length > 1} />
+                  ))}
                   {line != null && (
                     <button
                       type="button"

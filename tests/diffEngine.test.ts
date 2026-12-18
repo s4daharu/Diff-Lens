@@ -21,6 +21,7 @@ import { createLineSearch, indexDiffMatches } from '../src/lib/diffSearch';
 import { applyEditorText, normalizeEditorText } from '../src/lib/textEditing';
 import { createLineTokenizer, detectLang, getHighlighter } from '../src/lib/highlighter';
 import { SYNTAX_LANGUAGES, type LangId } from '../src/lib/syntaxLanguages';
+import './syntaxLanguageCatalog.test.ts';
 import { mergeChangeSections } from '../src/lib/mergeSections';
 import {
   describeReportOptions,
@@ -117,7 +118,33 @@ console.log('--- ABAP syntax highlighting ---');
 
 console.log('--- available syntax languages ---');
 {
+  check('filename auto-detection recognizes real grammar extensions', [
+    ['Main.JAVA', 'java'], ['tool.go', 'go'], ['ci.YML', 'yaml'],
+    ['app.cljc', 'clojure'], ['hello.cs', 'csharp'], ['module.hxx', 'cpp'], ['main.c', 'c'],
+    ['main.dart', 'dart'], ['build.gradle.kts', 'kotlin'], ['index.php', 'php'],
+    ['profile.ps1', 'powershell'], ['model.rb', 'ruby'], ['lib.rs', 'rust'],
+    ['Main.swift', 'swift'], ['settings.toml', 'toml'], ['layout.xml', 'xml'],
+  ].every(([file, lang]) => detectLang(null, file, '') === lang));
+  check('pasted unambiguous Java, Go, YAML and XML samples are recognized',
+    detectLang(null, null, 'package example;\npublic class Example {}') === 'java' &&
+    detectLang(null, null, 'package main\nfunc main() {}') === 'go' &&
+    detectLang(null, 'App.m', '@implementation App\n@end') === 'objective-c' &&
+    detectLang(null, null, '%YAML 1.2\n---\nkey: value') === 'yaml' &&
+    detectLang(null, null, '<?xml version="1.0"?>\n<item>ok</item>') === 'xml');
+  check('ordinary prose or bare names do not imply a programming language',
+    detectLang(null, 'go', 'package the books') === 'text' &&
+    detectLang(null, 'script.m', 'x = zeros(5);') === 'text' &&
+    detectLang(null, null, 'Due: Friday\nStatus: ready') === 'text');
   const specimens: Record<LangId, string> = {
+    clojure: '(def answer 42)', 'objective-c': '@interface App : NSObject',
+    c: 'int main(void) { return 42; }', cpp: 'constexpr int n = 7;',
+    csharp: 'public string Name = "Hi";', dart: 'final name = "Hi";',
+    go: 'func main() { println("Hi") }', java: 'public class Main {}',
+    kotlin: 'val name = "Hi"', php: '<?php echo "Hi"; ?>',
+    powershell: 'Write-Host "Hi"', ruby: 'puts "Hi"', rust: 'let n: i32 = 7;',
+    swift: 'let message = "Hi"', toml: 'port = 8080',
+    xml: '<record id="42"/>', yaml: 'enabled: false',
+
     abap: 'WRITE \'value\'.', bash: 'echo "$HOME"', css: 'a { color: red; }',
     html: '<b>hello</b>', javascript: 'let value = 1;', json: '{"value": 1}',
     markdown: '# Heading', python: 'print("hello")', sql: 'SELECT * FROM values;',
@@ -128,6 +155,10 @@ console.log('--- available syntax languages ---');
     const tokens = tokenizer.getTokens(specimens[lang]);
     check(`${SYNTAX_LANGUAGES[lang]} loads and preserves text`,
       lang === 'text' ? tokens === null : tokens?.map(token => token.content).join('') === specimens[lang]);
+    if (['java', 'go', 'yaml'].includes(lang)) {
+      check(`${SYNTAX_LANGUAGES[lang]} actually colors syntax`,
+        new Set(tokens?.map(token => token.color)).size > 1);
+    }
   }
 }
 

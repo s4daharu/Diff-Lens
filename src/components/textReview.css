@@ -1,0 +1,20 @@
+.text-review { width: min(40rem, calc(100vw - 2rem)); max-height: 90dvh; }
+.text-review__body { display: grid; gap: 1.25rem; overflow-y: auto; }
+.text-review__body h4 { margin: 0 0 .5rem; }
+.text-review__body p { margin: .4rem 0; }
+.text-review__muted, .text-review__status { color: var(--text-muted); font-size: .875rem; }
+.text-review__body form, .text-review__body label { display: grid; gap: .45rem; }
+.text-review__body form { margin-block: .65rem; }
+.text-review__body form > button { justify-self: start; }
+.text-review__body input, .text-review__body textarea, .text-review__body select {
+  font: inherit; width: 100%; min-width: 0; color: var(--text); background: var(--bg-inset);
+  border: 1px solid var(--border-strong); border-radius: .4rem; padding: .45rem .55rem;
+}
+.text-review__location { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .6rem; }
+.text-review__preview, .text-review__note code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; padding: .4rem; background: var(--bg-inset); }
+.text-review__notes { list-style: none; padding: 0; display: grid; gap: .8rem; }
+.text-review__note { border-top: 1px solid var(--border); padding-top: .65rem; }
+.text-review__note p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.text-review__status { margin-inline-start: .5rem; }
+.text-review__actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.text-review__announce { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

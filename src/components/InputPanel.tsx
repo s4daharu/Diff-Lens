@@ -255,6 +255,13 @@ export function InputPanel({
                       <button
                         type="button"
                         className="dropdown-item"
+                        onClick={() => handleTransform('line-breaks-to-spaces')}
+                      >
+                        Replace line breaks with spaces
+                      </button>
+                      <button
+                        type="button"
+                        className="dropdown-item"
                         onClick={() => handleTransform('remove-blank-lines')}
                       >
                         Remove empty lines

@@ -54,9 +54,14 @@ interface DiffToolbarProps {
   onDownloadPatch: () => void;
   onCopyMarkdown: () => void;
   onExportHtml: () => void;
+  onExportExcel: () => void;
+  onOpenAiSummary: () => void;
+  onOpenTextReview: () => void;
+  onOpenAppearance: () => void;
   onPrintReport: (mode: ViewMode) => void;
   reportReady: boolean;
   onSaveSession: () => void;
+  onShare: () => void;
   onCopySource: (side: 'old' | 'new') => void;
   onDownloadSource: (side: 'old' | 'new') => void;
   canUndoMerge: boolean;
@@ -64,6 +69,7 @@ interface DiffToolbarProps {
   onUndoMerge: () => void;
   onRedoMerge: () => void;
   patchReady: boolean;
+  patchUnavailableReason: string | null;
   copied: boolean;
   copiedMarkdown: boolean;
 }
@@ -107,9 +113,14 @@ export function DiffToolbar({
   onDownloadPatch,
   onCopyMarkdown,
   onExportHtml,
+  onExportExcel,
+  onOpenAiSummary,
+  onOpenTextReview,
+  onOpenAppearance,
   onPrintReport,
   reportReady,
   onSaveSession,
+  onShare,
   onCopySource,
   onDownloadSource,
   canUndoMerge,
@@ -117,10 +128,11 @@ export function DiffToolbar({
   onUndoMerge,
   onRedoMerge,
   patchReady,
+  patchUnavailableReason,
   copied,
   copiedMarkdown,
 }: DiffToolbarProps) {
-  const [openMenu, setOpenMenu] = useState<'view' | 'filter' | 'export' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'view' | 'filter' | 'review' | 'export' | null>(null);
   const [languageDialogOpen, setLanguageDialogOpen] = useState(false);
   const controls = useRef<HTMLDivElement>(null);
   const searchButton = useRef<HTMLButtonElement>(null);
@@ -222,6 +234,8 @@ export function DiffToolbar({
               <MenuCheck checked={wrap} onToggle={() => onWrapChange(!wrap)}>Wrap long lines</MenuCheck>
               <MenuCheck checked={lineNumbers} onToggle={() => onLineNumbersChange(!lineNumbers)}>Line numbers</MenuCheck>
               <button type="button" className="dropdown-item" role="menuitem" tabIndex={-1}
+                aria-haspopup="dialog" onClick={() => { close(); onOpenAppearance(); }}>Diff appearance…</button>
+              <button type="button" className="dropdown-item" role="menuitem" tabIndex={-1}
                 aria-haspopup="dialog" onClick={() => { close(); setLanguageDialogOpen(true); }}>
                 Language: {syntaxLanguage === 'auto' ? `Auto (${SYNTAX_LANGUAGES[detectedLanguage]})`
                   : SYNTAX_LANGUAGES[syntaxLanguage]}
@@ -290,6 +304,20 @@ export function DiffToolbar({
 
         <div className="diff-toolbar__spacer" />
 
+        <ToolbarMenu name="Review tools" label="Review" icon={<ListIcon size={14} />}
+          open={openMenu === 'review'} onOpenChange={open => setOpenMenu(open ? 'review' : null)} right>
+          {close => <>
+            <button type="button" className="dropdown-item" role="menuitem" tabIndex={-1}
+              aria-haspopup="dialog" onClick={() => { close(); onOpenTextReview(); }} disabled={!reportReady}>
+              Review comparison
+            </button>
+            <button type="button" className="dropdown-item" role="menuitem" tabIndex={-1}
+              aria-haspopup="dialog" onClick={() => { close(); onOpenAiSummary(); }} disabled={!reportReady}>
+              On-device AI summary
+            </button>
+          </>}
+        </ToolbarMenu>
+
         <ToolbarMenu name="Export options" label="Export" icon={<FileCodeIcon size={14} />}
           open={openMenu === 'export'} onOpenChange={(open) => setOpenMenu(open ? 'export' : null)} right exportTrigger>
           {(close) => <>
@@ -307,6 +335,12 @@ export function DiffToolbar({
                 </div>
               ))}
               <div className="dropdown-header" aria-hidden="true">Comparison</div>
+              {patchUnavailableReason &&
+                <p className="dropdown-header" role="status">{patchUnavailableReason}</p>}
+              <button type="button" className="dropdown-item" role="menuitem" tabIndex={-1}
+                onClick={() => { close(); onExportExcel(); }} disabled={!reportReady}>
+                <DownloadIcon size={14} /> Download Excel report
+              </button>
               <button
                 type="button"
                 className="dropdown-item"
@@ -403,6 +437,14 @@ export function DiffToolbar({
               >
                 <DownloadIcon size={14} />
                 <span>Export comparison session</span>
+              </button>
+              <button type="button" className="dropdown-item" role="menuitem" tabIndex={-1}
+                onClick={() => {
+                  close();
+                  onShare();
+                }}>
+                <CopyIcon size={14} />
+                <span>Share comparison link…</span>
               </button>
           </>}
         </ToolbarMenu>

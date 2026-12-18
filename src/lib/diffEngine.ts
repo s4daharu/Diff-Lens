@@ -49,6 +49,20 @@ export function countLines(value: string): number {
   return value.endsWith('\n') || value.endsWith('\r') ? n - 1 : n;
 }
 
+type PunctuationOptions = Pick<DiffOptions, 'ignoreQuoteStyle' | 'ignoreDashStyle'>;
+
+function comparisonPunctuation(value: string, options: PunctuationOptions): string {
+  // Each mapping is one UTF-16 code unit, keeping display offsets on original
+  // characters. Single and double quotes remain distinct; minus is not a dash.
+  if (options.ignoreQuoteStyle) {
+    value = value.replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+  }
+  if (options.ignoreDashStyle) {
+    value = value.replace(/[‐‑‒–—―⁃]/g, '-');
+  }
+  return value;
+}
+
 interface LineDiffOptions {
   stripTrailingCr?: boolean;
   newlineIsToken?: boolean;
@@ -57,13 +71,16 @@ interface LineDiffOptions {
   timeout?: number;
 }
 
-class CaseAwareLineDiff extends Diff<string, string> {
-  private readonly ignoreCase: boolean;
+class DisplayLineDiff extends Diff<string, string> {
+  private readonly comparisonOptions: Pick<DiffOptions, 'ignoreCase'> & PunctuationOptions;
   private readonly ignoreRules: CompiledIgnoreRule[];
 
-  constructor(ignoreCase: boolean, ignoreRules: CompiledIgnoreRule[]) {
+  constructor(
+    comparisonOptions: Pick<DiffOptions, 'ignoreCase'> & PunctuationOptions,
+    ignoreRules: CompiledIgnoreRule[],
+  ) {
     super();
-    this.ignoreCase = ignoreCase;
+    this.comparisonOptions = comparisonOptions;
     this.ignoreRules = ignoreRules;
   }
 
@@ -104,7 +121,9 @@ class CaseAwareLineDiff extends Diff<string, string> {
       if (left.endsWith('\n')) left = left.slice(0, -1);
       if (right.endsWith('\n')) right = right.slice(0, -1);
     }
-    if (this.ignoreCase) {
+    left = comparisonPunctuation(left, this.comparisonOptions);
+    right = comparisonPunctuation(right, this.comparisonOptions);
+    if (this.comparisonOptions.ignoreCase) {
       left = left.toLowerCase();
       right = right.toLowerCase();
     }
@@ -176,12 +195,14 @@ function maskedIntraLineSpans(
 ): { oldSpans: Span[]; newSpans: Span[] } {
   const oldMasked = maskIgnoredUnits(oldLine, rules);
   const newMasked = maskIgnoredUnits(newLine, rules);
+  const oldComparison = comparisonPunctuation(oldMasked.text, options);
+  const newComparison = comparisonPunctuation(newMasked.text, options);
   const parts =
     granularity === 'chars'
-      ? diffChars(oldMasked.text, newMasked.text, {
+      ? diffChars(oldComparison, newComparison, {
           ignoreCase: options.ignoreCase,
         })
-      : diffWordsWithSpace(oldMasked.text, newMasked.text, {
+      : diffWordsWithSpace(oldComparison, newComparison, {
           ignoreCase: options.ignoreCase,
         });
 
@@ -232,7 +253,7 @@ function intraLineSpans(
     };
   }
 
-  if (rules.length > 0) {
+  if (rules.length > 0 || options.ignoreQuoteStyle || options.ignoreDashStyle) {
     return maskedIntraLineSpans(
       oldLine,
       newLine,
@@ -403,6 +424,8 @@ export function applyTextTransform(
       const lines = splitLines(text).filter((l) => l.trim().length > 0);
       return { success: true, result: lines.join('\n') + (lines.length > 0 && text.endsWith('\n') ? '\n' : '') };
     }
+    case 'line-breaks-to-spaces':
+      return { success: true, result: text.replace(/\r\n|\r|\n/g, ' ') };
     case 'lowercase':
       return { success: true, result: text.toLowerCase() };
     case 'uppercase':
@@ -496,7 +519,7 @@ export function computeDiff(
   const start = performance.now();
 
   const rules = compileIgnoreRules(options.ignoreRules ?? []);
-  const diff = new CaseAwareLineDiff(options.ignoreCase, rules);
+  const diff = new DisplayLineDiff(options, rules);
   const parts = diff.diff(oldText, newText, {
     ignoreWhitespace: options.ignoreWhitespace,
     stripTrailingCr: options.ignoreLineEndings,
@@ -700,6 +723,8 @@ export function buildHtmlDiffReport({
     options?.ignoreCase ? 'ignore case' : null,
     options?.ignoreWhitespace ? 'ignore whitespace changes' : null,
     options?.ignoreLineEndings ? 'ignore line-ending style' : null,
+    options?.ignoreQuoteStyle ? 'ignore quote style' : null,
+    options?.ignoreDashStyle ? 'ignore dash style' : null,
     activeRules.length > 0
       ? `${activeRules.length} custom ignore ${activeRules.length === 1 ? 'rule' : 'rules'}`
       : null,
@@ -841,7 +866,7 @@ export function buildHtmlDiffReport({
       ` : ''}
     </div>
     ${comparisonOptions.length > 0
-      ? `<div class="meta">Comparison options: ${escapeHtml(comparisonOptions.join(', '))}. Patch/Markdown exports always use the raw source difference.</div>`
+      ? `<div class="meta">Comparison options: ${escapeHtml(comparisonOptions.join(', '))}. Patch/Markdown exports, when available, use the raw source difference.</div>`
       : ''}
   </div>
   <table class="diff-table">

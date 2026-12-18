@@ -27,7 +27,7 @@ function renderSpans(
   fallback: string | null,
   side: 'old' | 'new',
 ) {
-  if (!spans) return fallback ?? '';
+  if (!spans) return fallback == null ? '' : <span>{fallback}</span>;
   return spans.map((span, index) => {
     const highlighted =
       side === 'old' ? span.removed === true : span.added === true;
@@ -158,7 +158,7 @@ function InlineRows({ rows }: { rows: DiffRow[] }) {
               key={`${index}-old`}
               sign="-"
               number={row.oldNum}
-              className="print-report__row--deleted print-report__inline-pair-start"
+              className="print-report__row--deleted print-report__row--modified-part print-report__inline-pair-start"
               sourceIndex={index}
             >
               {moveBadge}
@@ -168,7 +168,7 @@ function InlineRows({ rows }: { rows: DiffRow[] }) {
               key={`${index}-new`}
               sign="+"
               number={row.newNum}
-              className="print-report__row--added print-report__inline-pair-end"
+              className="print-report__row--added print-report__row--modified-part print-report__inline-pair-end"
               sourceIndex={index}
             >
               {moveBadge}

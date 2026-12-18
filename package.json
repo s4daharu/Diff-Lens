@@ -8,8 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "tsx tests/diffEngine.test.ts",
-    "test:e2e": "npm run build && node e2e/smoke.mjs"
+    "test": "node --import ./tests/register.mjs --test \"tests/*.test.ts\" \"tests/*.test.tsx\"",
+    "test:e2e": "npm run build && node e2e/textParity.mjs && node e2e/share.mjs && node e2e/onDeviceSummary.mjs && node e2e/smoke.mjs"
   },
   "dependencies": {
     "diff": "^9.0.0",

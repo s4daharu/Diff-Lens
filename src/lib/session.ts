@@ -125,6 +125,8 @@ function options(value: unknown): DiffOptions {
     typeof raw.ignoreCase !== 'boolean' ||
     typeof raw.ignoreWhitespace !== 'boolean' ||
     typeof raw.ignoreLineEndings !== 'boolean' ||
+    (raw.ignoreQuoteStyle !== undefined && typeof raw.ignoreQuoteStyle !== 'boolean') ||
+    (raw.ignoreDashStyle !== undefined && typeof raw.ignoreDashStyle !== 'boolean') ||
     !validContext ||
     (raw.granularity !== 'chars' &&
       raw.granularity !== 'words' &&
@@ -137,6 +139,8 @@ function options(value: unknown): DiffOptions {
     ignoreCase: raw.ignoreCase,
     ignoreWhitespace: raw.ignoreWhitespace,
     ignoreLineEndings: raw.ignoreLineEndings,
+    ignoreQuoteStyle: raw.ignoreQuoteStyle === true,
+    ignoreDashStyle: raw.ignoreDashStyle === true,
     context: context as DiffOptions['context'],
     granularity: raw.granularity,
     ignoreRules: ignoreRules(raw.ignoreRules),

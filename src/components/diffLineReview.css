@@ -1,0 +1,32 @@
+.cell-review-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2em;
+  flex-shrink: 0;
+  margin-inline-start: 4px;
+  padding: 2px 4px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.cell-review-btn:hover,
+.cell-review-btn:focus-visible {
+  color: var(--accent);
+}
+.diff-row:hover .cell-review-btn,
+.diff-row:focus-within .cell-review-btn,
+.diff-row[aria-current='true'] .cell-review-btn,
+.diff-scroll:focus-visible .cell-review-btn[data-review-entry],
+.cell-review-btn[data-review-jump] {
+  display: inline-flex;
+}
+@media (hover: none), (max-width: 900px) {
+  .cell-review-btn {
+    display: inline-flex;
+    min-width: 28px;
+    min-height: 24px;
+  }
+}

@@ -15,6 +15,8 @@ export interface DiffOptions {
   ignoreCase: boolean;
   ignoreWhitespace: boolean;
   ignoreLineEndings: boolean;
+  ignoreQuoteStyle?: boolean;
+  ignoreDashStyle?: boolean;
   context: ContextSetting;
   granularity: Granularity;
   ignoreRules: IgnoreRule[];
@@ -77,6 +79,7 @@ export type TextTransform =
   | 'sort-lines-desc'
   | 'trim-whitespace'
   | 'remove-blank-lines'
+  | 'line-breaks-to-spaces'
   | 'lowercase'
   | 'uppercase';
 
@@ -84,6 +87,8 @@ export const DEFAULT_OPTIONS: DiffOptions = {
   ignoreCase: false,
   ignoreWhitespace: false,
   ignoreLineEndings: false,
+  ignoreQuoteStyle: false,
+  ignoreDashStyle: false,
   context: 'all',
   granularity: 'chars',
   ignoreRules: [],

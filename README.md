@@ -24,8 +24,9 @@ with diff computation off the main thread where supported.
 - Local image comparison for PNG/JPEG/WebP with side-by-side, slider, fade,
   subtract, and highlight modes (up to 25 MB per file and 16 megapixels per comparison canvas)
 - Intra-line highlighting at character, word, or Smart automatic granularity
-- Syntax highlighting for ABAP, Bash, CSS, HTML, JavaScript, JSON, Markdown,
-  Python, SQL, and TypeScript. `.abap` files are recognized automatically;
+- Syntax highlighting for 27 languages, including ABAP, C/C++, Go, Java,
+  JavaScript, Python, Rust, SQL, TypeScript, XML, and YAML.
+  `.abap` files are recognized automatically;
   **View → Language** shows the detected language and lets you override it or
   choose Plain text. Saved comparisons retain the override.
 - Dual source editors with an explicit **Compare** action, plus a compact,
@@ -40,13 +41,14 @@ with diff computation off the main thread where supported.
 - Paste text, open files (up to 10 MB), or drag & drop
 - Separate **Filters** and **View** settings. Active filters are shown above the
   result, and filtered matches are distinguished from identical texts.
-- Ignore case / whitespace / line endings (CRLF) plus ordered literal/regex custom ignore rules
+- Ignore case, whitespace, line endings, quote style, or dash style, plus
+  ordered literal and regex rules. Filters do not alter source text.
 - Adjustable context lines with hidden-region collapse
   and a single reveal action for short gaps
 - Diff stats, change navigation in the toolbar, and find-in-diff with match count
   and navigation through collapsed and off-screen lines
 - Copy or download either source directly, plus unified `.patch`, Markdown,
-  and HTML comparison export
+  HTML, and Excel comparison reports. Excel exports the text diff; it does not compare spreadsheets.
 - Browser-native Print / Save as PDF reports in side-by-side or inline layouts with full non-virtualized report rows
 - **Saved** comparison library in this browser, with reopen, rename, delete, manual
   updates, and optional autosave per comparison. A stale tab cannot overwrite a
@@ -54,7 +56,15 @@ with diff computation off the main thread where supported.
   unsaved work when opening another comparison.
 - Portable `.difflens.json` comparison sessions for importing or exporting both
   sources and view preferences
-- Dark mode, wrap toggle, line numbers toggle
+- **View → Diff appearance** sets local colors and typography for light,
+  dark and print. Dark mode, wrapping, and line-number controls remain available.
+- **Export → Share comparison link** copies a small, self-contained link only
+  after confirmation. Anyone holding it can read its contents. Export a session
+  file instead for a larger comparison or a file you can share separately.
+- **Review** offers local line notes, portable note-only files verified against
+  the exact two sources, and a factual change summary. A compatible desktop
+  browser can also generate an on-device AI summary on request. There are
+  no accounts, synchronized comments, or cloud AI in DiffLens.
 - Draft text and preferences persisted in `localStorage`; saved comparisons in IndexedDB
 
 ## Keyboard shortcuts
@@ -91,7 +101,7 @@ npm run preview    # serve the production build
 ## Tests
 
 ```sh
-npm run test       # diff engine unit tests (tsx)
+npm run test       # diff engine and text workflow tests
 npm run test:e2e   # Playwright smoke tests against a production build
 ```
 

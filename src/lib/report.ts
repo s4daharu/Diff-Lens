@@ -21,6 +21,8 @@ export function describeReportOptions(options: DiffOptions): string[] {
   if (options.ignoreCase) labels.push('Ignore case');
   if (options.ignoreWhitespace) labels.push('Ignore whitespace');
   if (options.ignoreLineEndings) labels.push('Ignore line-ending style');
+  if (options.ignoreQuoteStyle) labels.push('Ignore quote style');
+  if (options.ignoreDashStyle) labels.push('Ignore dash style');
 
   for (const rule of options.ignoreRules) {
     if (!rule.enabled) continue;

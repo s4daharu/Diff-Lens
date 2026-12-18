@@ -771,7 +771,10 @@ await setValue(ta, big);
 await setValue(ta2, big.replace('line number 1000', 'line number CHANGED'));
 await closeEditor();
 // view is currently Inline: a modified row renders as a '-'/'+' row pair
-await page.waitForSelector('.diff-row--added', { timeout: 20000 });
+// It is outside the mounted virtual window until change navigation brings it into view.
+await page.locator('.diff-view[data-virtualized="true"]').waitFor({ timeout: 20000 });
+await page.getByRole('button', { name: 'Next change', exact: true }).click();
+await page.locator('.diff-row--added').filter({ hasText: 'line number CHANGED' }).waitFor({ timeout: 20000 });
 const perf = Date.now() - t0;
 check('2000-line diff renders', true, `${perf}ms`);
 
@@ -1262,7 +1265,29 @@ await page.getByRole('button', { name: 'Format / Prettify JSON' }).click();
 await page.waitForTimeout(300);
 const formattedVal = await ta.inputValue();
 check('text tool formatted JSON', formattedVal.includes('\n  "z": 100'), formattedVal);
+await ta.fill('alpha\nbeta\n');
+const unchangedSide = await ta2.inputValue();
+await page.locator('.source-editor .input-panel--left').getByTitle(/Text tools/).click();
+await page.getByRole('button', { name: 'Replace line breaks with spaces' }).click();
+check('flatten replaces each line break only in the selected source',
+  (await ta.inputValue()) === 'alpha beta ' && (await ta2.inputValue()) === unchangedSide);
+const variantOriginal = '“quoted”\nday—night';
+const variantChanged = '"quoted"\nday-night';
+await ta.fill(variantOriginal);
+await ta2.fill(variantChanged);
 await closeEditor();
+await openSidebarOptions();
+await page.getByLabel('Ignore quote style').check();
+await page.getByLabel('Ignore dash style').check();
+await page.waitForSelector('.sidebar-identical-msg', { timeout: 5000 });
+await editSources();
+check('quote and dash filters leave both editor sources untouched',
+  (await ta.inputValue()) === variantOriginal && (await ta2.inputValue()) === variantChanged);
+await closeEditor();
+await openSidebarOptions();
+await page.getByLabel('Ignore dash style').uncheck();
+await page.getByLabel('Ignore quote style').uncheck();
+await page.waitForSelector('.diff-row--modified', { timeout: 5000 });
 
 // keyboard shortcuts modal
 await page.getByTitle(/Keyboard shortcuts/).click();
@@ -1826,8 +1851,10 @@ await startNewTextDiff(mobile);
 const touchSections = 900;
 const touchInput = (word) => Array.from({ length: touchSections }, (_, i) =>
   `${word} value ${i + 1}\nunchanged anchor ${i + 1}`).join('\n');
-await mobileOriginal.fill(touchInput('original'));
-await mobileChanged.fill(touchInput('revised'));
+await mobileOriginal.waitFor({ state: 'visible' });
+await mobileChanged.waitFor({ state: 'visible' });
+await setValue(mobileOriginal, touchInput('original'));
+await setValue(mobileChanged, touchInput('revised'));
 await mobile.getByRole('button', { name: 'Compare', exact: true }).click();
 await mobile.locator('.diff-view[data-virtualized="true"]').waitFor();
 await mobile.getByRole('button', { name: 'Previous change', exact: true }).click();
@@ -1845,6 +1872,8 @@ check('touch change navigation reaches an off-screen action strip in a virtualiz
   (await mobile.locator('.diff-row--active').filter({ hasText: 'revised value 900' })
     .locator('.diff-merge-slot button').count()) === 2);
 await mobile.close();
+
+
 
 check('no errors accumulated', errors.length === 0, errors.join(' | '));
 
