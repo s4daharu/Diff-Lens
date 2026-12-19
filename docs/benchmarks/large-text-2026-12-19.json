@@ -1,0 +1,693 @@
+{
+  "browser": "Chromium headless 151.0.7922.34",
+  "baselineBundle": "index-CcTP008O.js",
+  "candidateBundle": "index-D8Cpnkp1.js",
+  "samplesPerCaseAndBuild": 1,
+  "baselineSmoke": {
+    "startedUtc": "2026-12-19T03:22:25.379Z",
+    "fileTransport": "memory",
+    "cases": [
+      {
+        "profile": "desktop",
+        "rate": 1,
+        "name": "smoke",
+        "bytesPerSource": 65536,
+        "outcome": "rendered",
+        "uploadsMs": {
+          "left": 17,
+          "right": 9
+        },
+        "usableMs": 443,
+        "workers": [
+          {
+            "id": 1,
+            "kind": "display",
+            "ms": 295,
+            "ok": true,
+            "aborted": false,
+            "rows": 512
+          },
+          {
+            "id": 1,
+            "kind": "patch",
+            "ms": 616,
+            "available": true
+          }
+        ],
+        "virtualized": false,
+        "mountedRows": 512,
+        "longTasksOver50ms": 6,
+        "maxLongTaskMs": 246,
+        "navigation": {
+          "before": "8 changes",
+          "after": "1 / 8 changes",
+          "ms": 469
+        },
+        "patch": "reply",
+        "errors": [],
+        "blocked": 0
+      },
+      {
+        "profile": "desktop",
+        "rate": 1,
+        "name": "over-limit",
+        "bytesPerSource": 10485761,
+        "outcome": "size-limit-enforced",
+        "errors": [],
+        "blocked": 0
+      },
+      {
+        "profile": "mobile",
+        "rate": 4,
+        "name": "smoke",
+        "bytesPerSource": 65536,
+        "outcome": "rendered",
+        "uploadsMs": {
+          "left": 80,
+          "right": 44
+        },
+        "usableMs": 912,
+        "workers": [
+          {
+            "id": 1,
+            "kind": "display",
+            "ms": 446,
+            "ok": true,
+            "aborted": false,
+            "rows": 512
+          },
+          {
+            "id": 1,
+            "kind": "patch",
+            "ms": 447,
+            "available": true
+          }
+        ],
+        "virtualized": false,
+        "mountedRows": 520,
+        "longTasksOver50ms": 8,
+        "maxLongTaskMs": 931,
+        "navigation": {
+          "before": "8 changes",
+          "after": "1 / 8 changes",
+          "ms": 804
+        },
+        "patch": "reply",
+        "errors": [],
+        "blocked": 0
+      },
+      {
+        "profile": "mobile",
+        "rate": 4,
+        "name": "over-limit",
+        "bytesPerSource": 10485761,
+        "outcome": "size-limit-enforced",
+        "errors": [],
+        "blocked": 0
+      }
+    ]
+  },
+  "baselineLarge": {
+    "startedUtc": "2026-12-19T03:22:48.967Z",
+    "fileTransport": "memory",
+    "cases": [
+      {
+        "profile": "desktop",
+        "rate": 1,
+        "name": "sparse-9.5",
+        "bytesPerSource": 9961472,
+        "outcome": "rendered",
+        "uploadsMs": {
+          "left": 242,
+          "right": 209
+        },
+        "usableMs": 1066,
+        "workers": [
+          {
+            "id": 1,
+            "kind": "display",
+            "ms": 875,
+            "ok": true,
+            "aborted": false,
+            "rows": 38912
+          },
+          {
+            "id": 1,
+            "kind": "patch",
+            "ms": 877,
+            "available": true
+          }
+        ],
+        "virtualized": true,
+        "mountedRows": 63,
+        "longTasksOver50ms": 9,
+        "maxLongTaskMs": 2131,
+        "navigation": {
+          "before": "8 changes",
+          "after": "1 / 8 changes",
+          "ms": 318
+        },
+        "patch": "reply",
+        "errors": [],
+        "blocked": 0
+      },
+      {
+        "profile": "desktop",
+        "rate": 1,
+        "name": "crlf-10",
+        "bytesPerSource": 10485760,
+        "outcome": "rendered",
+        "uploadsMs": {
+          "left": 712,
+          "right": 312
+        },
+        "usableMs": 1274,
+        "workers": [
+          {
+            "id": 1,
+            "kind": "display",
+            "ms": 1042,
+            "ok": true,
+            "aborted": false,
+            "rows": 40960
+          },
+          {
+            "id": 1,
+            "kind": "patch",
+            "ms": 1304,
+            "available": true
+          }
+        ],
+        "virtualized": true,
+        "mountedRows": 63,
+        "longTasksOver50ms": 9,
+        "maxLongTaskMs": 1851,
+        "navigation": {
+          "before": "8 changes",
+          "after": "1 / 8 changes",
+          "ms": 234
+        },
+        "patch": "reply",
+        "errors": [],
+        "blocked": 0
+      },
+      {
+        "profile": "desktop",
+        "rate": 1,
+        "name": "wide-10",
+        "bytesPerSource": 10485760,
+        "outcome": "rendered",
+        "uploadsMs": {
+          "left": 242,
+          "right": 193
+        },
+        "usableMs": 831,
+        "workers": [
+          {
+            "id": 1,
+            "kind": "display",
+            "ms": 641,
+            "ok": true,
+            "aborted": false,
+            "rows": 1280
+          },
+          {
+            "id": 1,
+            "kind": "patch",
+            "ms": 643,
+            "available": true
+          }
+        ],
+        "virtualized": true,
+        "mountedRows": 63,
+        "longTasksOver50ms": 8,
+        "maxLongTaskMs": 1860,
+        "navigation": {
+          "before": "8 changes",
+          "after": "1 / 8 changes",
+          "ms": 459
+        },
+        "patch": "reply",
+        "errors": [],
+        "blocked": 0
+      },
+      {
+        "profile": "desktop",
+        "rate": 1,
+        "name": "dense-9.5",
+        "bytesPerSource": 9961472,
+        "outcome": "comparison-refused",
+        "uploadsMs": {
+          "left": 168,
+          "right": 250
+        },
+        "usableMs": null,
+        "refusal": {
+          "reason": "This diff was too large to compute.",
+          "afterMs": 6716
+        },
+        "workers": [
+          {
+            "id": 1,
+            "kind": "display",
+            "ms": 6617,
+            "ok": true,
+            "aborted": true,
+            "rows": 0
+          }
+        ],
+        "virtualized": false,
+        "mountedRows": 0,
+        "longTasksOver50ms": 6,
+        "maxLongTaskMs": 1698,
+        "navigation": null,
+        "patch": null,
+        "errors": [],
+        "blocked": 0
+      },
+      {
+        "profile": "desktop",
+        "rate": 1,
+        "name": "sparse-5",
+        "bytesPerSource": 5242880,
+        "outcome": "rendered",
+        "uploadsMs": {
+          "left": 88,
+          "right": 102
+        },
+        "usableMs": 887,
+        "workers": [
+          {
+            "id": 1,
+            "kind": "display",
+            "ms": 777,
+            "ok": true,
+            "aborted": false,
+            "rows": 20480
+          },
+          {
+            "id": 1,
+            "kind": "patch",
+            "ms": 905,
+            "available": true
+          }
+        ],
+        "virtualized": true,
+        "mountedRows": 63,
+        "longTasksOver50ms": 7,
+        "maxLongTaskMs": 864,
+        "navigation": {
+          "before": "8 changes",
+          "after": "1 / 8 changes",
+          "ms": 155
+        },
+        "patch": "reply",
+        "errors": [],
+        "blocked": 0
+      },
+      {
+        "profile": "mobile",
+        "rate": 4,
+        "name": "sparse-9.5",
+        "bytesPerSource": 9961472,
+        "outcome": "rendered",
+        "uploadsMs": {
+          "left": 1203,
+          "right": 902
+        },
+        "usableMs": 5635,
+        "workers": [
+          {
+            "id": 1,
+            "kind": "display",
+            "ms": 4603,
+            "ok": true,
+            "aborted": false,
+            "rows": 38912
+          },
+          {
+            "id": 1,
+            "kind": "patch",
+            "ms": 4624,
+            "available": true
+          }
+        ],
+        "virtualized": true,
+        "mountedRows": 3,
+        "longTasksOver50ms": 13,
+        "maxLongTaskMs": 11245,
+        "navigation": {
+          "before": "8 changes",
+          "after": "1 / 8 changes",
+          "ms": 595
+        },
+        "patch": "reply",
+        "errors": [],
+        "blocked": 0
+      },
+      {
+        "profile": "mobile",
+        "rate": 4,
+        "name": "crlf-10",
+        "bytesPerSource": 10485760,
+        "outcome": "rendered",
+        "uploadsMs": {
+          "left": 1179,
+          "right": 1960
+        },
+        "usableMs": 4178,
+        "workers": [
+          {
+            "id": 1,
+            "kind": "display",
+            "ms": 3539,
+            "ok": true,
+            "aborted": false,
+            "rows": 40960
+          },
+          {
+            "id": 1,
+            "kind": "patch",
+            "ms": 3618,
+            "available": true
+          }
+        ],
+        "virtualized": true,
+        "mountedRows": 3,
+        "longTasksOver50ms": 12,
+        "maxLongTaskMs": 9910,
+        "navigation": {
+          "before": "8 changes",
+          "after": "1 / 8 changes",
+          "ms": 482
+        },
+        "patch": "reply",
+        "errors": [],
+        "blocked": 0
+      },
+      {
+        "profile": "mobile",
+        "rate": 4,
+        "name": "wide-10",
+        "bytesPerSource": 10485760,
+        "outcome": "rendered",
+        "uploadsMs": {
+          "left": 703,
+          "right": 810
+        },
+        "usableMs": 4066,
+        "workers": [
+          {
+            "id": 1,
+            "kind": "display",
+            "ms": 3508,
+            "ok": true,
+            "aborted": false,
+            "rows": 1280
+          },
+          {
+            "id": 1,
+            "kind": "patch",
+            "ms": 3518,
+            "available": true
+          }
+        ],
+        "virtualized": true,
+        "mountedRows": 1,
+        "longTasksOver50ms": 11,
+        "maxLongTaskMs": 11638,
+        "navigation": {
+          "before": "8 changes",
+          "after": "1 / 8 changes",
+          "ms": 1342
+        },
+        "patch": "reply",
+        "errors": [],
+        "blocked": 0
+      },
+      {
+        "profile": "mobile",
+        "rate": 4,
+        "name": "dense-9.5",
+        "bytesPerSource": 9961472,
+        "outcome": "comparison-refused",
+        "uploadsMs": {
+          "left": 1385,
+          "right": 1319
+        },
+        "usableMs": null,
+        "refusal": {
+          "reason": "This diff was too large to compute.",
+          "afterMs": 8374
+        },
+        "workers": [
+          {
+            "id": 1,
+            "kind": "display",
+            "ms": 8109,
+            "ok": true,
+            "aborted": true,
+            "rows": 0
+          }
+        ],
+        "virtualized": false,
+        "mountedRows": 0,
+        "longTasksOver50ms": 11,
+        "maxLongTaskMs": 9594,
+        "navigation": null,
+        "patch": null,
+        "errors": [],
+        "blocked": 0
+      },
+      {
+        "profile": "mobile",
+        "rate": 4,
+        "name": "sparse-5",
+        "bytesPerSource": 5242880,
+        "outcome": "rendered",
+        "uploadsMs": {
+          "left": 434,
+          "right": 383
+        },
+        "usableMs": 2235,
+        "workers": [
+          {
+            "id": 1,
+            "kind": "display",
+            "ms": 1911,
+            "ok": true,
+            "aborted": false,
+            "rows": 20480
+          },
+          {
+            "id": 1,
+            "kind": "patch",
+            "ms": 1928,
+            "available": true
+          }
+        ],
+        "virtualized": true,
+        "mountedRows": 3,
+        "longTasksOver50ms": 11,
+        "maxLongTaskMs": 4086,
+        "navigation": {
+          "before": "8 changes",
+          "after": "1 / 8 changes",
+          "ms": 342
+        },
+        "patch": "reply",
+        "errors": [],
+        "blocked": 0
+      }
+    ]
+  },
+  "candidateDesktop": {
+    "startedUtc": "2026-12-19T03:29:26.737Z",
+    "fileTransport": "memory",
+    "cases": [
+      {
+        "profile": "desktop",
+        "rate": 1,
+        "name": "sparse-9.5",
+        "bytesPerSource": 9961472,
+        "outcome": "rendered",
+        "uploadsMs": {
+          "left": 314,
+          "right": 163
+        },
+        "usableMs": 684,
+        "workers": [
+          {
+            "id": 1,
+            "kind": "display",
+            "ms": 614,
+            "ok": true,
+            "aborted": false,
+            "rows": 38912
+          },
+          {
+            "id": 1,
+            "kind": "patch",
+            "ms": 619,
+            "available": true
+          }
+        ],
+        "virtualized": true,
+        "mountedRows": 63,
+        "longTasksOver50ms": 7,
+        "maxLongTaskMs": 2231,
+        "navigation": {
+          "before": "8 changes",
+          "after": "1 / 8 changes",
+          "ms": 122
+        },
+        "patch": "reply",
+        "errors": [],
+        "blocked": 0
+      }
+    ]
+  },
+  "candidateMobile": {
+    "startedUtc": "2026-12-19T03:29:44.324Z",
+    "fileTransport": "memory",
+    "cases": [
+      {
+        "profile": "mobile",
+        "rate": 4,
+        "name": "sparse-9.5",
+        "bytesPerSource": 9961472,
+        "outcome": "rendered",
+        "uploadsMs": {
+          "left": 735,
+          "right": 965
+        },
+        "usableMs": 2008,
+        "workers": [
+          {
+            "id": 1,
+            "kind": "display",
+            "ms": 1597,
+            "ok": true,
+            "aborted": false,
+            "rows": 38912
+          },
+          {
+            "id": 1,
+            "kind": "patch",
+            "ms": 1771,
+            "available": true
+          }
+        ],
+        "virtualized": true,
+        "mountedRows": 3,
+        "longTasksOver50ms": 12,
+        "maxLongTaskMs": 11877,
+        "navigation": {
+          "before": "8 changes",
+          "after": "1 / 8 changes",
+          "ms": 202
+        },
+        "patch": "reply",
+        "errors": [],
+        "blocked": 0
+      },
+      {
+        "profile": "mobile",
+        "rate": 4,
+        "name": "crlf-10",
+        "bytesPerSource": 10485760,
+        "outcome": "rendered",
+        "uploadsMs": {
+          "left": 2011,
+          "right": 1251
+        },
+        "usableMs": 2315,
+        "workers": [
+          {
+            "id": 1,
+            "kind": "display",
+            "ms": 2151,
+            "ok": true,
+            "aborted": false,
+            "rows": 40960
+          },
+          {
+            "id": 1,
+            "kind": "patch",
+            "ms": 2358,
+            "available": true
+          }
+        ],
+        "virtualized": true,
+        "mountedRows": 3,
+        "longTasksOver50ms": 13,
+        "maxLongTaskMs": 12725,
+        "navigation": {
+          "before": "8 changes",
+          "after": "1 / 8 changes",
+          "ms": 318
+        },
+        "patch": "reply",
+        "errors": [],
+        "blocked": 0
+      }
+    ]
+  },
+  "candidateDiskSmoke": {
+    "startedUtc": "2026-12-19T03:32:01.681Z",
+    "fileTransport": "disk",
+    "cases": [
+      {
+        "profile": "desktop",
+        "rate": 1,
+        "name": "smoke",
+        "bytesPerSource": 65536,
+        "outcome": "rendered",
+        "uploadsMs": {
+          "left": 11,
+          "right": 25
+        },
+        "usableMs": 369,
+        "workers": [
+          {
+            "id": 1,
+            "kind": "display",
+            "ms": 281,
+            "ok": true,
+            "aborted": false,
+            "rows": 512
+          },
+          {
+            "id": 1,
+            "kind": "patch",
+            "ms": 531,
+            "available": true
+          }
+        ],
+        "virtualized": false,
+        "mountedRows": 512,
+        "longTasksOver50ms": 3,
+        "maxLongTaskMs": 155,
+        "maxTaskStartedBeforeCompareMs": 0,
+        "maxTaskStartedSinceCompareMs": 155,
+        "navigation": {
+          "before": "8 changes",
+          "after": "1 / 8 changes",
+          "ms": 170
+        },
+        "patch": "reply",
+        "errors": [],
+        "blocked": 0
+      },
+      {
+        "profile": "desktop",
+        "rate": 1,
+        "name": "over-limit",
+        "bytesPerSource": 10485761,
+        "outcome": "size-limit-enforced",
+        "errors": [],
+        "blocked": 0
+      }
+    ]
+  }
+}

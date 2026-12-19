@@ -36,18 +36,7 @@ export function splitLines(value: string): string[] {
   return parts;
 }
 
-export function countLines(value: string): number {
-  if (value === '') return 0;
-  let n = 1;
-  for (let i = 0; i < value.length; i++) {
-    const c = value.charCodeAt(i);
-    if (c === 10 || c === 13) {
-      if (c === 13 && value.charCodeAt(i + 1) === 10) i++;
-      n++;
-    }
-  }
-  return value.endsWith('\n') || value.endsWith('\r') ? n - 1 : n;
-}
+export { countLines, countWords } from './textStats';
 
 type PunctuationOptions = Pick<DiffOptions, 'ignoreQuoteStyle' | 'ignoreDashStyle'>;
 
@@ -378,12 +367,6 @@ function buildRows(
   }
 
   return rows;
-}
-
-export function countWords(value: string): number {
-  if (!value.trim()) return 0;
-  const matches = value.match(/\S+/g);
-  return matches ? matches.length : 0;
 }
 
 export function formatJson(value: string): { success: boolean; result: string; error?: string } {

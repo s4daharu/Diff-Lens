@@ -1,5 +1,6 @@
+import { useMemo } from 'react';
 import { CheckIcon, PencilIcon, SwapIcon } from './Icons';
-import { countLines } from '../lib/diffEngine';
+import { countLines } from '../lib/textStats';
 
 interface SourcesBarProps {
   oldText: string;
@@ -28,8 +29,8 @@ export function SourcesBar({
   onEdit,
   onSwap,
 }: SourcesBarProps) {
-  const oldLines = countLines(oldText);
-  const newLines = countLines(newText);
+  const oldLines = useMemo(() => countLines(oldText), [oldText]);
+  const newLines = useMemo(() => countLines(newText), [newText]);
 
   return (
     <div className="sources-bar">

@@ -27,10 +27,17 @@ export function buildChangeSections(
   sourceRows: DiffRow[] = rows,
 ): ChangeSection[] {
   const sections: ChangeSection[] = [];
+  const sourceIndexByEndpoint = new Map<DiffRow, number | null>();
   let current: ChangeSection | null = null;
 
   const finish = () => {
-    if (current) sections.push(current);
+    if (!current) return;
+    sections.push(current);
+    if (current.oldNum == null || current.oldEndNum == null ||
+        current.newNum == null || current.newEndNum == null) {
+      sourceIndexByEndpoint.set(rows[current.rowIndex], null);
+      sourceIndexByEndpoint.set(rows[current.endRowIndex], null);
+    }
     current = null;
   };
 
@@ -80,14 +87,23 @@ export function buildChangeSections(
 
   finish();
 
-  const sourceIndexByRow = new Map<DiffRow, number>();
-  sourceRows.forEach((row, index) => sourceIndexByRow.set(row, index));
+  // Only one-sided sections need neighboring source lines. Scan backward so a
+  // repeated row identity resolves to its last occurrence, even in filtered views.
+  let unresolved = sourceIndexByEndpoint.size;
+  for (let i = sourceRows.length - 1; unresolved > 0 && i >= 0; i--) {
+    const row = sourceRows[i];
+    if (sourceIndexByEndpoint.get(row) === null) {
+      sourceIndexByEndpoint.set(row, i);
+      unresolved--;
+    }
+  }
 
   const insertionPoint = (
-    sourceStart: number,
-    sourceEnd: number,
+    section: ChangeSection,
     key: 'oldNum' | 'newNum',
   ): number => {
+    const sourceStart = sourceIndexByEndpoint.get(rows[section.rowIndex]) ?? section.rowIndex;
+    const sourceEnd = sourceIndexByEndpoint.get(rows[section.endRowIndex]) ?? sourceStart;
     for (let index = sourceStart - 1; index >= 0; index--) {
       const line = sourceRows[index]?.[key];
       if (line != null) return line;
@@ -100,16 +116,11 @@ export function buildChangeSections(
   };
 
   for (const section of sections) {
-    const firstRow = rows[section.rowIndex];
-    const lastRow = rows[section.endRowIndex];
-    const sourceStart = sourceIndexByRow.get(firstRow) ?? section.rowIndex;
-    const sourceEnd = sourceIndexByRow.get(lastRow) ?? sourceStart;
-
     if (section.oldNum != null && section.oldEndNum != null) {
       section.oldStartLine = section.oldNum - 1;
       section.oldEndLine = section.oldEndNum;
     } else {
-      const point = insertionPoint(sourceStart, sourceEnd, 'oldNum');
+      const point = insertionPoint(section, 'oldNum');
       section.oldStartLine = point;
       section.oldEndLine = point;
     }
@@ -118,7 +129,7 @@ export function buildChangeSections(
       section.newStartLine = section.newNum - 1;
       section.newEndLine = section.newEndNum;
     } else {
-      const point = insertionPoint(sourceStart, sourceEnd, 'newNum');
+      const point = insertionPoint(section, 'newNum');
       section.newStartLine = point;
       section.newEndLine = point;
     }

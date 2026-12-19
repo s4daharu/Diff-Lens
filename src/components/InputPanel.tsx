@@ -7,11 +7,8 @@ import {
   WandIcon,
   CheckIcon,
 } from './Icons';
-import {
-  countLines,
-  countWords,
-  applyTextTransform,
-} from '../lib/diffEngine';
+import { applyTextTransform } from '../lib/diffEngine';
+import { measureText } from '../lib/textStats';
 import type { TextTransform } from '../lib/types';
 import { applyEditorText, normalizeEditorText } from '../lib/textEditing';
 
@@ -136,11 +133,14 @@ export function InputPanel({
     }
   };
 
-  const { editorText, lines, words } = useMemo(() => ({
-    editorText: normalizeEditorText(value),
-    lines: countLines(value),
-    words: countWords(value),
-  }), [value]);
+  const { editorText, lines, words } = useMemo(() => {
+    const stats = measureText(value);
+    return {
+      editorText: stats.hasCarriageReturn ? normalizeEditorText(value) : value,
+      lines: stats.lines,
+      words: stats.words,
+    };
+  }, [value]);
 
   return (
     <section className={`panel input-panel input-panel--${accent}`}>
