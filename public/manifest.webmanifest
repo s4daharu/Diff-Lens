@@ -1,0 +1,25 @@
+{
+  "name": "DiffLens",
+  "short_name": "DiffLens",
+  "lang": "en",
+  "description": "Compare text, code and logs in a private desktop workspace. Review changes side by side, merge edits and export reports offline.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2f1ed",
+  "theme_color": "#21252b",
+  "icons": [
+    {
+      "src": "./icons/difflens-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/difflens-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

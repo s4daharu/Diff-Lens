@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict';
+import { appendFile, cp, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { resolve, sep } from 'node:path';
+import { tmpdir } from 'node:os';
+import { setTimeout as delay } from 'node:timers/promises';
+import { chromium } from 'playwright';
+import { tsImport } from 'tsx/esm/api';
+
+const dist = resolve('dist');
+const scope = '/Diff-Lens/';
+const contentTypes = {
+  html: 'text/html', js: 'application/javascript', css: 'text/css',
+  wasm: 'application/wasm', png: 'image/png', svg: 'image/svg+xml',
+  webmanifest: 'application/manifest+json',
+};
+// Model a new deployment using the real build generator and one changed static file.
+const { emitOfflineWorker } = await tsImport('../pwa/buildWorker.ts', import.meta.url);
+const second = await mkdtemp(resolve(tmpdir(), 'difflens-pwa-v2-'));
+await cp(dist, second, { recursive: true });
+await appendFile(resolve(second, 'index.html'), '\n<!-- PWA update test generation 2 -->\n');
+const bundleFiles = await readdir(resolve(second, 'assets'), { recursive: true });
+await emitOfflineWorker(second, [
+  'index.html',
+  ...bundleFiles.filter(path => !bundleFiles.some(other => other.startsWith(path + sep)))
+    .map(path => 'assets/' + path.split(sep).join('/')),
+], resolve('pwa/sw.template.js'));
+let generation = 1;
+let mixRelease = false;
+
+const server = createServer(async (request, response) => {
+  const path = new URL(request.url, 'http://localhost').pathname;
+  if (path === '/probe') {
+    response.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
+    response.end('<!doctype html><title>Outside app scope</title>');
+    return;
+  }
+  const relative = path.startsWith(scope) ? path.slice(scope.length) || 'index.html' : '';
+  const version = generation;
+  const root = version === 1 ? dist : second;
+  const file = resolve(root, relative);
+  if (!relative || !file.startsWith(root + sep)) {
+    response.writeHead(404).end();
+    return;
+  }
+  try {
+    const body = await readFile(mixRelease && version === 2 && relative === 'index.html'
+      ? resolve(dist, relative) : file);
+    response.writeHead(200, {
+      'Content-Type': contentTypes[relative.split('.').at(-1)] ?? 'application/octet-stream',
+      'Cache-Control': 'no-store',
+      'X-DiffLens-Test-Generation': String(version),
+    });
+    response.end(body);
+  } catch {
+    response.writeHead(404).end();
+  }
+});
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+// waitForFunction treats an async predicate's Promise as immediately truthy.
+async function waitFor(check, label) {
+  for (let i = 0; i < 100; i++) {
+    if (await check()) return;
+    await delay(100);
+  }
+  throw new Error('Timed out waiting for ' + label);
+}
+
+const origin = `http://127.0.0.1:${server.address().port}`;
+const appUrl = origin + scope;
+let browser;
+try {
+  browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined });
+  const context = await browser.newContext();
+  const app = await context.newPage();
+  await app.goto(appUrl);
+  await app.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  const original = app.getByRole('textbox', { name: 'Original text' });
+  await original.fill('Unsaved local draft while a new app version waits');
+
+  let navigations = 0;
+  app.on('framenavigated', frame => { if (frame === app.mainFrame()) navigations++; });
+  const firstCache = await app.evaluate(async () => {
+    await caches.open('independent-project-cache');
+    const [appCache] = (await caches.keys()).filter(key => key !== 'independent-project-cache');
+    return appCache;
+  });
+  assert.ok(firstCache);
+
+  // A deployment race can expose the next worker before a same-name asset.
+  // Its integrity check must refuse the mixed generation and keep V1 usable.
+  generation = 2;
+  mixRelease = true;
+  const failedState = await app.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const ended = new Promise(resolve => {
+      const timeout = setTimeout(() => resolve('timed out'), 10_000);
+      const finish = (state) => { clearTimeout(timeout); resolve(state); };
+      registration.addEventListener('updatefound', () => {
+        const candidate = registration.installing;
+        if (!candidate) return finish('missing');
+        const settle = () => {
+          if (['redundant', 'installed'].includes(candidate.state)) finish(candidate.state);
+        };
+        candidate.addEventListener('statechange', settle);
+        settle();
+      }, { once: true });
+    });
+    await registration.update();
+    return ended;
+  });
+  assert.equal(failedState, 'redundant');
+  await waitFor(() => app.evaluate(async first => (await caches.keys()).sort().join('|') ===
+    [first, 'independent-project-cache'].sort().join('|'), firstCache), 'discard of the incomplete cache');
+  assert.equal(await original.inputValue(), 'Unsaved local draft while a new app version waits');
+
+  mixRelease = false;
+  await app.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
+  await waitFor(() => app.evaluate(async () => !!(await navigator.serviceWorker.getRegistration()).waiting), 'the new worker to wait');
+  assert.equal(navigations, 0, 'a waiting update must not reload the old client');
+  assert.equal(await original.inputValue(), 'Unsaved local draft while a new app version waits');
+
+  const outside = await context.newPage();
+  await outside.goto(origin + '/probe');
+  await app.close();
+  await waitFor(() => outside.evaluate(async first => {
+    const keys = await caches.keys();
+    return !keys.includes(first) && keys.length === 2 &&
+      (await navigator.serviceWorker.getRegistration('/Diff-Lens/'))?.active?.state === 'activated';
+  }, firstCache), 'the new worker to activate and retire only its old cache');
+  const cachedGeneration = await outside.evaluate(async () => {
+    const keys = await caches.keys();
+    if (!keys.includes('independent-project-cache')) throw new Error('unrelated cache was deleted');
+    const response = await caches.match('/Diff-Lens/index.html');
+    return response?.headers.get('X-DiffLens-Test-Generation');
+  });
+  assert.equal(cachedGeneration, '2');
+
+  await context.setOffline(true);
+  const reopened = await context.newPage();
+  await reopened.goto(appUrl);
+  await reopened.getByRole('heading', { name: 'Compare text' }).waitFor();
+  assert.equal(
+    await reopened.evaluate(() => performance.getEntriesByType('navigation')[0]?.workerStart > 0),
+    true,
+  );
+  console.log('PWA rejects a mixed build, waits without interrupting edits, and reopens offline after activation.');
+} finally {
+  await browser?.close();
+  await new Promise(resolve => server.close(resolve));
+  await rm(second, { recursive: true, force: true });
+}

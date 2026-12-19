@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { appInstall } from '../lib/appInstall';
 import { KeyboardIcon, MoonIcon, SunIcon } from './Icons';
 import { SAMPLE_PRESETS } from '../lib/sample';
 import type { SamplePreset } from '../lib/types';
@@ -31,6 +32,17 @@ export function Header({
   const dropdownRef = useRef<HTMLDivElement>(null);
   const samplesButtonRef = useRef<HTMLButtonElement>(null);
   const sessionInputRef = useRef<HTMLInputElement>(null);
+  const installButton = useRef<HTMLButtonElement>(null);
+  const themeButton = useRef<HTMLButtonElement>(null);
+  const subscribeToInstall = useCallback((notify: () => void) => appInstall.subscribe(() => {
+    // If an offer expires (even via browser chrome), don't strand keyboard
+    // focus on <body>, or steal focus from someone typing a comparison.
+    if (installButton.current && document.activeElement === installButton.current && !appInstall.available()) {
+      themeButton.current?.focus({ preventScroll: true });
+    }
+    notify();
+  }), []);
+  const canInstall = useSyncExternalStore(subscribeToInstall, appInstall.available, () => false);
   const themeLabel = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
 
   useEffect(() => {
@@ -55,7 +67,7 @@ export function Header({
     </button>
   );
   const themeToggle = (
-    <button type="button" className="btn btn--ghost"
+    <button ref={themeButton} type="button" className="btn btn--ghost"
       onClick={onToggleTheme} title={themeLabel} aria-label={themeLabel}>
       {theme === 'dark' ? <SunIcon size={16} /> : <MoonIcon size={16} />}
       <span className="proof-shell__label">
@@ -196,6 +208,12 @@ export function Header({
             </button>
           )}
 
+          {canInstall && (
+            <button ref={installButton} type="button" className="btn btn--ghost proof-shell__install"
+              onClick={appInstall.request}>
+              Install app
+            </button>
+          )}
           {themeToggle}
         </div>
       </div>

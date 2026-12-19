@@ -18,3 +18,21 @@ report layout.
 
 Browser acceptance covers 1440×900, 1024×768, and narrower viewports, including
 reflow, keyboard navigation, and focus restoration after closing a dialog.
+
+## Offline storage and updates
+
+The first visit needs a connection to save the workspace and its built-in
+tools for offline use. After setup, you can close the app, disconnect and
+reopen it to compare text or export a patch or report. Installing it does not
+download an AI model. The optional on-device summary depends on your browser
+and whether its model is available; ordinary comparison does not need it.
+
+The offline cache holds app files, not the text you paste, open or export.
+Drafts and preferences still use local browser storage, and **Saved**
+comparisons still use IndexedDB in your browser profile. Clearing site data
+can remove these comparisons as well as the offline app files. To keep an
+independent copy, export a comparison session first.
+
+DiffLens does not reload an open comparison to apply an update. Close its
+windows and tabs when you finish, then reopen it to use an update that has
+finished downloading.

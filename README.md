@@ -16,6 +16,17 @@ in IndexedDB in that browser profile. Clear the site's data on a shared device.
 Built with React, TypeScript and [jsdiff](https://github.com/kpdecker/jsdiff),
 with diff computation off the main thread where supported.
 
+## Install on desktop
+
+Open [DiffLens](https://s4daharu.github.io/Diff-Lens/) in desktop Chrome or
+Edge. Choose **Install app** in the DiffLens header when it appears, or use
+the browser’s install control in the address bar or menu. The installed app
+opens in its own window. You can also keep using it in a tab.
+
+Stay online for the first visit so DiffLens can save its app files. Once
+offline setup finishes, reopen the app to compare local files, edit text and
+export reports without a connection. [Offline storage and updates](docs/proof-desk.md#offline-storage-and-updates).
+
 ## Features
 
 - [Proof Desk](docs/proof-desk.md): the desktop workspace opens with two source

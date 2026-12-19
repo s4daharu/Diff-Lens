@@ -308,6 +308,14 @@
   }
 }
 
+/* Keep the eligible-only install action on the same utility row even at 320px.
+   Preserve every visible label and touch target; only omit decorative icons. */
+@media (max-width: 355px) {
+  .proof-shell__utilities:has(.proof-shell__install) > .btn > svg[aria-hidden='true'] {
+    display: none;
+  }
+}
+
 @media print {
   .shortcuts-dialog {
     display: none !important;
