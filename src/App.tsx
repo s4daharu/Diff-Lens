@@ -137,6 +137,7 @@ type SaveStatus = 'unsaved' | 'saving' | 'saved' | 'checking';
 type IncomingShare = { hash: string; session: ComparisonSession | null };
 type OutgoingShare = { link: string } | { error: string };
 const narrowScreenQuery = '(max-width: 900px)';
+const compactRailQuery = '(max-width: 1279px)';
 
 function subscribeToScreen(callback: () => void) {
   const media = window.matchMedia(narrowScreenQuery);
@@ -220,6 +221,14 @@ function getInitialTheme(): Theme {
 
 export default function App() {
   const narrow = useSyncExternalStore(subscribeToScreen, () => window.matchMedia(narrowScreenQuery).matches);
+  const railInDialog = useSyncExternalStore(
+    useCallback((onChange: () => void) => {
+      const query = window.matchMedia(compactRailQuery);
+      query.addEventListener('change', onChange);
+      return () => query.removeEventListener('change', onChange);
+    }, []),
+    () => window.matchMedia(compactRailQuery).matches,
+  );
   const [draft] = useState(loadDraft);
   const [oldText, setOldText] = useState(draft.oldText);
   const [newText, setNewText] = useState(draft.newText);
@@ -302,6 +311,7 @@ export default function App() {
   const [changeJump, setChangeJump] = useState<ChangeJump | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const sidebarOpener = useRef<HTMLElement | null>(null);
   const [advancedFiltersRequest, setAdvancedFiltersRequest] = useState(0);
   const [sessionNameDialogOpen, setSessionNameDialogOpen] = useState(false);
   const [sessionName, setSessionName] = useState<string | null>(draft.sessionName);
@@ -974,6 +984,11 @@ export default function App() {
     resetTextReview();
     finishSampleTransition();
     importRequestId.current++;
+    // Samples are also reachable from an existing result. Do not display or
+    // let line actions use the previous result while the new worker runs.
+    setResult(null);
+    setResultInput(null);
+    setPatch(null);
     setOldText(SAMPLE_ORIGINAL);
     setNewText(SAMPLE_CHANGED);
     setFileNames({ old: null, new: null });
@@ -1358,13 +1373,29 @@ export default function App() {
     document.querySelector<HTMLButtonElement>('[data-edit-sources]')?.focus({ preventScroll: true });
   }, []);
 
+  const openSidebar = (advanced = false) => {
+    sidebarOpener.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement : null;
+    setSidebarOpen(true);
+    if (advanced) setAdvancedFiltersRequest(request => request + 1);
+  };
+  useLayoutEffect(() => {
+    if (!sidebarOpen || railInDialog || advancedFiltersRequest !== 0) return;
+    document.querySelector<HTMLElement>('.workspace--sidebar-open .diff-sidebar [data-dialog-focus]')
+      ?.focus({ preventScroll: true });
+  }, [sidebarOpen, railInDialog, advancedFiltersRequest]);
   const handleCloseSidebar = useCallback(() => {
+    const opener = sidebarOpener.current;
+    sidebarOpener.current = null;
     setSidebarOpen(false);
     setAdvancedFiltersRequest(0);
     window.requestAnimationFrame(() => {
-      document
-        .querySelector<HTMLButtonElement>('[data-details-toggle="true"]')
-        ?.focus({ preventScroll: true });
+      if (opener?.isConnected && opener !== document.body) {
+        opener.focus({ preventScroll: true });
+      } else {
+        document.querySelector<HTMLButtonElement>('[data-details-toggle="true"]')
+          ?.focus({ preventScroll: true });
+      }
     });
   }, []);
 
@@ -1736,7 +1767,7 @@ export default function App() {
           target.isContentEditable);
 
       if (e.defaultPrevented || target?.closest('dialog[open]') || savedOpen ||
-        sessionNameDialogOpen || replaceRequest || (narrow && sidebarOpen)) return;
+        sessionNameDialogOpen || replaceRequest || (railInDialog && sidebarOpen)) return;
       if (e.key === 'Escape' && searchOpen) {
         e.preventDefault();
         toggleSearch();
@@ -1829,7 +1860,7 @@ export default function App() {
     sourceReady,
     result,
     noDifferences,
-    narrow,
+    railInDialog,
     sidebarOpen,
     replaceRequest,
     searchOpen,
@@ -1888,7 +1919,8 @@ export default function App() {
   );
 
   const jumpFromDetails = (jump: () => void) => {
-    if (narrow) {
+    if (railInDialog) {
+      sidebarOpener.current = null;
       setSidebarOpen(false);
       setAdvancedFiltersRequest(0);
     }
@@ -1903,8 +1935,6 @@ export default function App() {
       timeMs={result?.timeMs}
       totalSections={changeSections.length}
       currentSectionIndex={currentChangeIndex}
-      onNextSection={() => jumpFromDetails(handleNextChange)}
-      onPrevSection={() => jumpFromDetails(handlePrevChange)}
       totalMovedSections={movedSections.length}
       currentMovedSectionIndex={currentMovedSectionIndex}
       onNextMovedSection={() => jumpFromDetails(handleNextMovedSection)}
@@ -1964,6 +1994,7 @@ export default function App() {
         onSelectPreset={
           comparisonType === 'text' ? handleSelectPreset : undefined
         }
+        onTrySample={comparisonType === 'text' ? handleLoadSample : undefined}
         onOpenShortcuts={
           comparisonType === 'text'
             ? () => setShortcutsOpen(true)
@@ -1976,7 +2007,7 @@ export default function App() {
       />
 
       <div
-        className="text-comparison-shell"
+        className="text-comparison-shell proof-desk"
         hidden={comparisonType !== 'text'}
       >
       {!hasCompared ? (
@@ -1985,6 +2016,7 @@ export default function App() {
           className="main main--landing"
         >
           <section className="text-intro">
+            <p className="proof-desk__eyebrow">Local text workspace</p>
             <h1>Compare text</h1>
             <p>Paste text or open two files. Your content stays on this device.</p>
           </section>
@@ -1992,7 +2024,6 @@ export default function App() {
           <div className="text-start">
             <button type="button" className="btn btn--primary" disabled={!canStartComparison}
               onClick={handleCompare}>Compare</button>
-            <button type="button" className="btn" onClick={handleLoadSample}>Try with sample text</button>
             <p className="text-start__hint" role="status">
               {canStartComparison ? 'Both sources are ready.' : hasAnySource
                 ? `Add the ${sourceReady.old ? 'changed' : 'original'} source to compare.`
@@ -2022,11 +2053,12 @@ export default function App() {
 
           {editorOpen && <SourceEditor onClose={handleCloseEditor} narrow={narrow}>{inputPanels}</SourceEditor>}
 
-          <div className={`workspace${sidebarOpen && !narrow ? ' workspace--sidebar-open' : ''}`}>
-            {!narrow && sidebar}
-            {narrow && sidebar && (
+          <div className={`workspace${sidebarOpen && !railInDialog ? ' workspace--sidebar-open' : ''}`}>
+            {!railInDialog && sidebar}
+            {railInDialog && sidebar && (
               <TextDialog id="text-details-sheet" labelId="diff-sidebar-title"
-                className="text-details-sheet" onClose={handleCloseSidebar}>{sidebar}</TextDialog>
+                className={`text-details-sheet${narrow ? '' : ' proof-desk__changes-dialog'}`}
+                onClose={handleCloseSidebar}>{sidebar}</TextDialog>
             )}
 
             <section className="results" aria-label="Comparison results">
@@ -2042,10 +2074,7 @@ export default function App() {
                 ignoreLineEndings={options.ignoreLineEndings}
                 onIgnoreLineEndingsChange={(ignoreLineEndings) => setOptions({ ...options, ignoreLineEndings })}
                 activeFilters={activeFilters}
-                onOpenAdvancedFilters={() => {
-                  setSidebarOpen(true);
-                  setAdvancedFiltersRequest((request) => request + 1);
-                }}
+                onOpenAdvancedFilters={() => openSidebar(true)}
                 hideUnchangedLines={options.context === 0}
                 onHideUnchangedLinesChange={handleHideUnchangedLines}
                 lineNumbers={lineNumbers}
@@ -2054,8 +2083,9 @@ export default function App() {
                 detectedLanguage={detectedLanguage}
                 onSyntaxLanguageChange={handleSyntaxLanguageChange}
                 sidebarOpen={sidebarOpen}
-                onToggleSidebar={() => sidebarOpen ? handleCloseSidebar() : setSidebarOpen(true)}
+                onToggleSidebar={() => sidebarOpen ? handleCloseSidebar() : openSidebar()}
                 narrow={narrow}
+                sidebarIsDialog={railInDialog}
                 searchOpen={searchOpen}
                 onToggleSearch={toggleSearch}
                 searchQuery={searchQuery}
@@ -2304,7 +2334,7 @@ export default function App() {
 
       {comparisonType === 'text' && incomingShare && !replaceRequest && !outgoingShare &&
         !sessionNameDialogOpen && !savedOpen && !shortcutsOpen && !textReviewOpen &&
-        !aiSummaryTarget && !appearanceOpen && !(sidebarOpen && narrow) && (
+        !aiSummaryTarget && !appearanceOpen && !(sidebarOpen && railInDialog) && (
         <TextDialog labelId="receive-share-title" descriptionId="receive-share-description"
           className="text-confirm modal-card" onClose={() => { consumeShare(incomingShare); }}>
           <header className="modal-header">

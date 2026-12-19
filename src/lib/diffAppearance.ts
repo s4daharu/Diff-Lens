@@ -72,6 +72,37 @@ export function validateAppearanceColors(colors: AppearanceColors): string | nul
   return null;
 }
 
+// Tokens are defined in proofDeskShell.css and shared with the actual rows.
+// Read the selected palette rather than the current UI palette when enabling
+// custom colors; the editor allows editing dark while the UI is light (and vice versa).
+const DEFAULT_ROLE_COLORS: Record<AppearanceRole, readonly [string, string]> = {
+  added: ['text', 'add-bg'],
+  removed: ['text', 'del-bg'],
+  changed: ['text', 'mod-bg'],
+  'inline-added': ['add-text', 'add-bg-strong'],
+  'inline-removed': ['del-text', 'del-bg-strong'],
+  'moved-from': ['text', 'del-bg'],
+  'moved-to': ['text', 'add-bg'],
+};
+
+export function appearanceDefaultColorTokens(theme: AppearanceTheme, role: AppearanceRole) {
+  const [foreground, background] = DEFAULT_ROLE_COLORS[role];
+  return { foreground: `--proof-${theme}-${foreground}`, background: `--proof-${theme}-${background}` };
+}
+
+export function readAppearanceDefaultColors(
+  theme: AppearanceTheme,
+  role: AppearanceRole,
+  readToken: (token: string) => string,
+): AppearanceColors | undefined {
+  const tokens = appearanceDefaultColorTokens(theme, role);
+  const foreground = hex(readToken(tokens.foreground).trim());
+  const background = hex(readToken(tokens.background).trim());
+  if (!foreground || !background) return undefined;
+  const colors = { foreground, background };
+  return validateAppearanceColors(colors) ? undefined : colors;
+}
+
 function normalizePalette(value: unknown): AppearancePalette {
   const input = record(value);
   const palette: AppearancePalette = {};

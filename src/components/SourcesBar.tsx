@@ -33,11 +33,11 @@ export function SourcesBar({
   const newLines = useMemo(() => countLines(newText), [newText]);
 
   return (
-    <div className="sources-bar">
+    <div className="sources-bar" role="group" aria-label="Comparison sources">
       <div className="sources-bar__files">
-        <span className="source-chip source-chip--old" title="Original text source">
-          <span className="source-chip__dot" />
-          <span className="source-chip__name">{oldName ?? 'Original'}</span>
+        <span className="source-chip source-chip--old" title={oldName ?? 'Original text source'}>
+          {oldName && <span className="source-chip__side">Original:</span>}
+          <span className="source-chip__name" dir="auto">{oldName ?? 'Original'}</span>
           <span className="source-chip__meta">
             {oldLines.toLocaleString()} {oldLines === 1 ? 'line' : 'lines'}
           </span>
@@ -45,9 +45,9 @@ export function SourcesBar({
 
         <span className="sources-bar__arrow" aria-hidden="true">→</span>
 
-        <span className="source-chip source-chip--new" title="Changed text source">
-          <span className="source-chip__dot" />
-          <span className="source-chip__name">{newName ?? 'Changed'}</span>
+        <span className="source-chip source-chip--new" title={newName ?? 'Changed text source'}>
+          {newName && <span className="source-chip__side">Changed:</span>}
+          <span className="source-chip__name" dir="auto">{newName ?? 'Changed'}</span>
           <span className="source-chip__meta">
             {newLines.toLocaleString()} {newLines === 1 ? 'line' : 'lines'}
           </span>
@@ -57,7 +57,7 @@ export function SourcesBar({
       <div className="sources-bar__actions">
         <div className="sources-save">
           <span className="sources-session-name" title={sessionName ?? undefined}>
-            <strong>{sessionName ?? 'Untitled comparison'}</strong>
+            <strong dir="auto">{sessionName ?? 'Untitled comparison'}</strong>
           </span>
           <span className="sources-save__status" data-save-status={saveStatus} role="status">
             {saveStatus === 'saved' ? 'Saved locally' : saveStatus === 'saving' ? 'Saving…'
@@ -68,12 +68,13 @@ export function SourcesBar({
         </div>
         <button
           type="button"
-          className="btn btn--small btn--icon btn--ghost"
+          className="btn btn--small btn--ghost"
           onClick={onSwap}
           title="Swap original and changed text"
           aria-label="Swap texts"
         >
           <SwapIcon size={15} />
+          <span>Swap</span>
         </button>
         <button
           type="button"

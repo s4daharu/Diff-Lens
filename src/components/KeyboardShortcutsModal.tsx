@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
 import { CloseIcon, KeyboardIcon } from './Icons';
+import { TextDialog } from './TextDialog';
 
 interface KeyboardShortcutsModalProps {
   isOpen: boolean;
@@ -25,41 +25,17 @@ export function KeyboardShortcutsModal({
   isOpen,
   onClose,
 }: KeyboardShortcutsModalProps) {
-  useEffect(() => {
-    if (!isOpen) return;
-    const prev = document.activeElement as HTMLElement | null;
-    const card = document.querySelector<HTMLElement>('.modal-card');
-    card?.focus();
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    // focus trap: keep focus inside modal
-    const onFocus = (e: FocusEvent) => {
-      if (!card?.contains(e.target as Node)) {
-        e.preventDefault();
-        card?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    document.addEventListener('focusin', onFocus as unknown as EventListener);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('focusin', onFocus as unknown as EventListener);
-      prev?.focus();
-    };
-  }, [isOpen, onClose]);
-
   if (!isOpen) return null;
 
   return (
-    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
+    <TextDialog labelId="shortcuts-title" className="modal-card shortcuts-dialog" onClose={onClose}>
       <div
-        className="modal-card"
-        onClick={(e) => e.stopPropagation()}
-        tabIndex={-1}
+        className="shortcuts-dialog__frame"
+        onKeyDown={(event) => {
+          if (event.key !== '?' || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+          event.preventDefault();
+          onClose();
+        }}
       >
         <header className="modal-header">
           <div className="modal-title">
@@ -71,6 +47,7 @@ export function KeyboardShortcutsModal({
             className="btn btn--small btn--icon btn--ghost"
             onClick={onClose}
             aria-label="Close dialog"
+            data-dialog-focus
           >
             <CloseIcon size={16} />
           </button>
@@ -79,8 +56,8 @@ export function KeyboardShortcutsModal({
         <div className="modal-body">
           <table className="shortcuts-table">
             <tbody>
-              {SHORTCUTS.map((item, idx) => (
-                <tr key={idx}>
+              {SHORTCUTS.map((item) => (
+                <tr key={item.key}>
                   <td className="shortcuts-key">
                     <kbd>{item.key}</kbd>
                   </td>
@@ -97,6 +74,6 @@ export function KeyboardShortcutsModal({
           </button>
         </footer>
       </div>
-    </div>
+    </TextDialog>
   );
 }

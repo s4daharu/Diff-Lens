@@ -1,0 +1,182 @@
+/* Proof Desk: tool chrome stays quiet so both source columns own the page. */
+@media screen {
+  .proof-result-controls .diff-toolbar {
+    gap: 4px;
+    padding: 5px 6px;
+    background: var(--bg-elev);
+    box-shadow: none;
+    border-radius: 6px;
+  }
+
+  .proof-result-controls .diff-toolbar__group { gap: 3px; }
+  .proof-result-controls .segmented {
+    margin-inline-end: 4px;
+    border-radius: 4px;
+    padding: 2px;
+    background: var(--bg-inset);
+  }
+  .proof-result-controls .segmented__btn {
+    padding: 5px 9px;
+    min-height: 30px;
+    border: 0;
+    border-radius: 2px;
+    background: transparent;
+  }
+  .proof-result-controls .segmented__btn--active {
+    color: var(--accent-strong);
+    background: var(--bg-elev);
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
+  .proof-result-controls .diff-toolbar .btn {
+    min-height: 32px;
+    padding-inline: 7px;
+    box-shadow: none;
+    border-radius: 4px;
+  }
+  .proof-result-controls .diff-toolbar .btn:not([aria-expanded='true']):not(:hover):not(:focus-visible) {
+    border-color: transparent;
+    background: transparent;
+    color: var(--text);
+  }
+  .proof-result-controls .diff-change-nav {
+    padding-inline: 2px 5px;
+    border-inline-end: 1px solid var(--border);
+  }
+  .proof-result-controls .diff-nav-count { color: var(--text); }
+  .app--text .proof-result-controls .diff-toolbar .merge-history { display: flex; }
+  .proof-result-controls .merge-history {
+    padding-inline-start: 4px;
+    border-inline-start: 1px solid var(--border);
+  }
+  .proof-filter-count {
+    order: 1;
+    min-width: 1.4em;
+    padding: 1px 3px;
+    border-radius: 3px;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.3;
+    text-align: center;
+  }
+  .proof-result-controls .active-text-filters { padding: 7px 10px; }
+
+  .proof-change-rail {
+    background: var(--bg-elev);
+    box-shadow: none;
+    border-radius: 6px;
+  }
+  .proof-change-rail .diff-sidebar__header {
+    padding: 12px;
+    background: var(--bg-elev);
+  }
+  .proof-rail-eyebrow {
+    display: block;
+    margin-block-end: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .proof-change-rail .diff-sidebar__header h2 {
+    color: var(--text);
+    font-size: 20px;
+    letter-spacing: -.025em;
+    line-height: 1.25;
+  }
+  .proof-change-rail .sidebar-section {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .proof-change-rail .sidebar-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .proof-change-rail .sidebar-heading > span {
+    padding: 0 5px;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    font-variant-numeric: tabular-nums;
+  }
+  .proof-change-rail .changes-list {
+    margin: 0 -2px;
+    padding: 2px;
+    gap: 1px;
+    list-style: none;
+    max-height: clamp(160px, 37vh, 420px);
+  }
+  .proof-change-rail .change-item {
+    min-height: 33px;
+    flex-wrap: wrap;
+    gap: 2px 5px;
+    padding: 5px 6px;
+    border-radius: 3px;
+  }
+  .proof-change-rail .change-item__idx {
+    min-width: 0;
+    font: inherit;
+    color: var(--text-muted);
+  }
+  .proof-change-rail .change-item__loc {
+    flex: 1;
+    min-width: 0;
+    color: var(--text);
+  }
+  .proof-change-rail .change-item__kind {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .proof-change-rail .change-item--active {
+    background: var(--accent-soft);
+    border-left-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
+  .proof-change-rail .current-merge { margin: 0; }
+  .proof-change-rail .merge-action-btn,
+  .proof-change-rail .move-pair-btn {
+    min-height: 30px;
+    border-radius: 3px;
+  }
+  .proof-change-rail .move-pair-btn {
+    width: 100%;
+    margin-top: 4px;
+  }
+  .proof-change-rail .proof-line-stats {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .proof-line-stats summary { cursor: pointer; }
+  .proof-line-stats[open] summary { margin-bottom: 8px; }
+  .proof-change-rail .sidebar-options { padding: 10px 12px; }
+  .proof-change-rail .ignore-rule__controls,
+  .proof-change-rail .ignore-rules__header { flex-wrap: wrap; }
+
+  /* Let content reflow at high zoom, not turn the toolbar into a horizontally scrolling strip. */
+  @media (max-width: 680px) {
+    .proof-result-controls .diff-toolbar { gap: 2px 3px; }
+    .proof-result-controls .diff-toolbar__spacer { display: none; }
+    .proof-result-controls .diff-toolbar .btn { padding-inline: 5px; }
+    .proof-result-controls .diff-toolbar .toolbar-menu-trigger svg { display: none; }
+  }
+  @media (pointer: coarse) {
+    .proof-result-controls .diff-toolbar .btn,
+    .proof-result-controls .segmented__btn,
+    .proof-change-rail .change-item,
+    .proof-change-rail button,
+    .proof-change-rail summary {
+      min-height: 44px;
+    }
+    .proof-change-rail summary { align-content: center; }
+  }
+}

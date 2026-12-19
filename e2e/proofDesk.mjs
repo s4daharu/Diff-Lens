@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { chromium } from 'playwright';
+
+const port = Number(process.env.DIFFLENS_TEST_PORT ?? 4178);
+const url = `http://localhost:${port}/`;
+const server = spawn(process.execPath, [
+  'node_modules/vite/bin/vite.js', 'preview', '--port', String(port), '--strictPort',
+], { stdio: 'ignore' });
+let browser;
+try {
+  for (let attempt = 0; ; attempt += 1) {
+    try { if ((await fetch(url)).ok) break; } catch { /* preview starting */ }
+    if (attempt === 40) throw new Error('preview server did not start');
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
+  const cases = [
+    { width: 1440, height: 900, theme: 'light', modal: false },
+    { width: 1024, height: 768, theme: 'dark', modal: true },
+    { width: 720, height: 450, theme: 'light', modal: true },
+  ];
+  for (const { width, height, theme, modal } of cases) {
+    const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme });
+    await context.route('**/*', route => {
+      if (new URL(route.request().url()).origin === new URL(url).origin) return route.continue();
+      return route.abort();
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(url);
+    const original = page.getByRole('textbox', { name: 'Original text', exact: true });
+    const changed = page.getByRole('textbox', { name: 'Changed text', exact: true });
+    await original.fill('Delivery window\nSchedule: Thursday\nOwner: Support');
+    await changed.fill('Delivery window\nSchedule: Friday\nOwner: Support');
+    const fit = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+    assert.ok(await fit(), 'source entry must fit');
+    if (width >= 1024) {
+      const a = await original.boundingBox();
+      const b = await changed.boundingBox();
+      assert.ok(a && b && b.x > a.x && Math.abs(a.width - b.width) <= 4, 'sources use equal desktop columns');
+    }
+    await page.getByRole('button', { name: 'Compare', exact: true }).click();
+    const next = page.getByRole('button', { name: 'Next change', exact: true });
+    await next.click();
+    await page.locator('.diff-row--active').first().waitFor();
+    assert.ok(await fit(), 'result must fit');
+    if (width >= 1024) {
+      assert.equal(await page.getByRole('tab', { name: 'Side by side', exact: true }).getAttribute('aria-selected'), 'true');
+    }
+    const details = page.getByRole('button', { name: 'Diff details', exact: true });
+    assert.equal(await details.getAttribute('aria-expanded'), 'false', 'rail starts closed');
+    await details.click();
+    if (modal) {
+      const dialog = page.getByRole('dialog', { name: 'Diff details', exact: true });
+      await dialog.waitFor();
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+    } else {
+      await page.locator('.workspace--sidebar-open .diff-sidebar').waitFor();
+      assert.ok(await page.locator('.diff-sidebar').evaluate(node => node.contains(document.activeElement)),
+        'opening the desktop rail moves keyboard focus inside');
+      await details.click();
+    }
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Diff details');
+    const filters = page.getByRole('button', { name: 'Comparison filters', exact: true });
+    await filters.click();
+    await page.getByRole('menuitem', { name: 'Advanced filters…', exact: true }).click();
+    const panel = modal ? page.getByRole('dialog', { name: 'Diff details' }) : page.locator('.diff-sidebar');
+    await panel.waitFor();
+    if (modal) await page.keyboard.press('Escape');
+    else await details.click();
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Comparison filters');
+    assert.deepEqual(errors, []);
+    console.log(`Proof Desk layout and focus passed: ${width}×${height} ${theme}`);
+    await context.close();
+  }
+  const sampleContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const sample = await sampleContext.newPage();
+  await sample.addInitScript(() => {
+    const NativeWorker = window.Worker;
+    window.Worker = class extends NativeWorker {
+      postMessage(...args) {
+        if (window.__holdDeskSample && !window.__releaseDeskSample) {
+          window.__releaseDeskSample = () => super.postMessage(...args);
+          return;
+        }
+        super.postMessage(...args);
+      }
+    };
+  });
+  await sample.goto(url);
+  await sample.getByRole('textbox', { name: 'Original text', exact: true }).fill('old workspace');
+  await sample.getByRole('textbox', { name: 'Changed text', exact: true }).fill('current-workspace-only');
+  await sample.getByRole('button', { name: 'Compare', exact: true }).click();
+  await sample.locator('.diff-view .cell__text').filter({ hasText: 'current-workspace-only' }).waitFor();
+  await sample.evaluate(() => { window.__holdDeskSample = true; });
+  const quickSample = async () => {
+    await sample.getByRole('button', { name: 'Samples', exact: true }).click();
+    await sample.getByRole('button', { name: 'Try with sample text', exact: true }).click();
+    await sample.getByRole('button', { name: 'Discard and continue', exact: true }).click();
+  };
+  await quickSample();
+  await sample.waitForFunction(() => typeof window.__releaseDeskSample === 'function');
+  assert.equal(await sample.locator('.diff-view').count(), 0, 'old rows and copy actions retire before sample result');
+  await sample.getByText('Comparing sources…', { exact: true }).waitFor();
+  await sample.evaluate(() => {
+    window.__holdDeskSample = false;
+    window.__releaseDeskSample();
+  });
+  await sample.locator('.diff-view .diff-row').first().waitFor();
+  await quickSample();
+  await sample.locator('.diff-view .diff-row').first().waitFor();
+  assert.equal(await sample.locator('.diff-view').getByText('current-workspace-only', { exact: true }).count(), 0);
+  console.log('Proof Desk quick sample retires old result and reloads identically');
+  await sampleContext.close();
+} finally {
+  await browser?.close();
+  server.kill();
+}

@@ -11,8 +11,18 @@ import { applyTextTransform } from '../lib/diffEngine';
 import { measureText } from '../lib/textStats';
 import type { TextTransform } from '../lib/types';
 import { applyEditorText, normalizeEditorText } from '../lib/textEditing';
+import { ToolbarMenu } from './ToolbarMenu';
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+const textTools = [
+  ['format-json', 'Format / Prettify JSON'],
+  ['sort-lines', 'Sort lines (A → Z)'],
+  ['sort-lines-desc', 'Sort lines (Z → A)'],
+  ['trim-whitespace', 'Trim line whitespace'],
+  ['line-breaks-to-spaces', 'Replace line breaks with spaces'],
+  ['remove-blank-lines', 'Remove empty lines'],
+] as const satisfies ReadonlyArray<readonly [TextTransform, string]>;
 
 interface InputPanelProps {
   title: string;
@@ -55,15 +65,8 @@ export function InputPanel({
         setToolsOpen(false);
       }
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setToolsOpen(false);
-    };
-    document.addEventListener('mousedown', onClick);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onClick);
-      document.removeEventListener('keydown', onKey);
-    };
+    document.addEventListener('pointerdown', onClick);
+    return () => document.removeEventListener('pointerdown', onClick);
   }, [toolsOpen]);
 
   const handleFile = async (file: File | undefined | null) => {
@@ -123,13 +126,13 @@ export function InputPanel({
     }
   };
 
-  const handleTransform = (transform: TextTransform) => {
+  const handleTransform = (transform: TextTransform, close: () => void) => {
     const res = applyTextTransform(value, transform);
     if (!res.success) {
       onError(res.error ?? 'Transformation failed');
     } else {
       onChange(applyEditorText(value, normalizeEditorText(res.result)));
-      setToolsOpen(false);
+      close();
     }
   };
 
@@ -161,7 +164,7 @@ export function InputPanel({
             <span className="input-panel__title">{title}</span>
             {fileName && (
               <span className="input-panel__file-badge" title={`Loaded from ${fileName}`}>
-                <span className="file-badge-name">{fileName}</span>
+                <span className="file-badge-name" dir="auto">{fileName}</span>
                 <button
                   type="button"
                   className="file-badge-close"
@@ -175,7 +178,7 @@ export function InputPanel({
             )}
           </div>
 
-          <div className="input-panel__actions">
+          <div className="input-panel__actions" role="group" aria-label={`${title} actions`}>
             <button
               type="button"
               className="btn btn--small"
@@ -184,90 +187,49 @@ export function InputPanel({
               aria-label="Open file"
             >
               <UploadIcon size={14} />
-              <span className="btn__label">Open file</span>
+              <span>Open file</span>
             </button>
 
             <button
               type="button"
-              className="btn btn--small btn--icon"
+              className="btn btn--small"
               onClick={handlePaste}
               title="Paste from clipboard"
               aria-label="Paste from clipboard"
             >
               <PasteIcon size={14} />
+              <span>Paste</span>
             </button>
 
             {value && (
               <>
                 <button
                   type="button"
-                  className="btn btn--small btn--icon"
+                  className="btn btn--small"
                   onClick={handleCopy}
                   title={copied ? 'Copied to clipboard' : 'Copy entire text'}
                   aria-label="Copy text"
                 >
                   {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+                  <span>{copied ? 'Copied' : 'Copy'}</span>
                 </button>
 
-                <div className="dropdown-wrapper" ref={toolsMenuRef}>
-                  <button
-                    type="button"
-                    className="btn btn--small btn--icon"
-                    onClick={() => setToolsOpen((o) => !o)}
-                    title="Text tools (Format JSON, Sort, Clean)"
-                    aria-label="Text tools"
-                    aria-expanded={toolsOpen}
-                    aria-haspopup="menu"
+                <div className="input-panel__tools" ref={toolsMenuRef}>
+                  <ToolbarMenu
+                    name="Text tools"
+                    label="Tools"
+                    icon={<WandIcon size={14} />}
+                    open={toolsOpen}
+                    onOpenChange={setToolsOpen}
+                    right
                   >
-                    <WandIcon size={14} />
-                  </button>
-
-                  {toolsOpen && (
-                    <div className="dropdown-menu dropdown-menu--right">
-                      <button
-                        type="button"
-                        className="dropdown-item"
-                        onClick={() => handleTransform('format-json')}
-                      >
-                        Format / Prettify JSON
+                    {(close) => textTools.map(([transform, label]) => (
+                      <button key={transform} type="button" className="dropdown-item"
+                        role="menuitem" tabIndex={-1} onClick={() => handleTransform(transform, close)}>
+                        {label}
                       </button>
-                      <button
-                        type="button"
-                        className="dropdown-item"
-                        onClick={() => handleTransform('sort-lines')}
-                      >
-                        Sort lines (A → Z)
-                      </button>
-                      <button
-                        type="button"
-                        className="dropdown-item"
-                        onClick={() => handleTransform('sort-lines-desc')}
-                      >
-                        Sort lines (Z → A)
-                      </button>
-                      <button
-                        type="button"
-                        className="dropdown-item"
-                        onClick={() => handleTransform('trim-whitespace')}
-                      >
-                        Trim line whitespace
-                      </button>
-                      <button
-                        type="button"
-                        className="dropdown-item"
-                        onClick={() => handleTransform('line-breaks-to-spaces')}
-                      >
-                        Replace line breaks with spaces
-                      </button>
-                      <button
-                        type="button"
-                        className="dropdown-item"
-                        onClick={() => handleTransform('remove-blank-lines')}
-                      >
-                        Remove empty lines
-                      </button>
-                    </div>
-                  )}
+                    ))}
+                  </ToolbarMenu>
                 </div>
 
                 <button

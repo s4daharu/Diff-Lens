@@ -38,6 +38,7 @@ interface DiffToolbarProps {
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   narrow: boolean;
+  sidebarIsDialog?: boolean;
   searchOpen: boolean;
   onToggleSearch: () => void;
   searchQuery: string;
@@ -97,6 +98,7 @@ export function DiffToolbar({
   sidebarOpen,
   onToggleSidebar,
   narrow,
+  sidebarIsDialog = narrow,
   searchOpen,
   onToggleSearch,
   searchQuery,
@@ -162,7 +164,7 @@ export function DiffToolbar({
   }, [openMenu]);
 
   return (
-    <div className="result-controls" ref={controls}>
+    <div className="result-controls proof-result-controls" ref={controls}>
       <div className="diff-toolbar">
         <div
           className="segmented"
@@ -179,13 +181,13 @@ export function DiffToolbar({
           <button
             type="button"
             role="tab"
-            aria-label="Side by side"
+            aria-label={narrow ? 'Split (side by side)' : 'Side by side'}
             aria-selected={viewMode === 'side-by-side'}
             tabIndex={viewMode === 'side-by-side' ? 0 : -1}
             className={`segmented__btn ${viewMode === 'side-by-side' ? 'segmented__btn--active' : ''}`}
             onClick={() => onViewModeChange('side-by-side')}
           >
-            <span className="view-label-full">Side by side</span><span className="view-label-compact" aria-hidden="true">Split</span>
+            {narrow ? 'Split' : 'Side by side'}
           </button>
           <button
             type="button"
@@ -207,7 +209,7 @@ export function DiffToolbar({
           <span className="diff-nav-count" role="status">
             {changeOrdinal == null
               ? `${changeCount.toLocaleString()} ${changeCount === 1 ? 'change' : 'changes'}`
-              : `${(changeOrdinal + 1).toLocaleString()} / ${changeCount.toLocaleString()} changes`}
+              : `Change ${(changeOrdinal + 1).toLocaleString()} of ${changeCount.toLocaleString()}`}
           </span>
           <button type="button" className="btn btn--small btn--icon" disabled={!changeCount}
             onClick={onNextChange} aria-label="Next change" title="Next change (Alt+N)">
@@ -225,49 +227,42 @@ export function DiffToolbar({
         </div>
 
         <div className="diff-toolbar__group diff-toolbar__secondary">
-          <ToolbarMenu name="View options" label="View" icon={<SlidersIcon size={14} />}
-            open={openMenu === 'view'} onOpenChange={(open) => setOpenMenu(open ? 'view' : null)}>
-            {(close) => <>
-              <MenuCheck checked={hideUnchangedLines} onToggle={() => onHideUnchangedLinesChange(!hideUnchangedLines)}>
-                Hide unchanged lines
-              </MenuCheck>
-              <MenuCheck checked={wrap} onToggle={() => onWrapChange(!wrap)}>Wrap long lines</MenuCheck>
-              <MenuCheck checked={lineNumbers} onToggle={() => onLineNumbersChange(!lineNumbers)}>Line numbers</MenuCheck>
-              <button type="button" className="dropdown-item" role="menuitem" tabIndex={-1}
-                aria-haspopup="dialog" onClick={() => { close(); onOpenAppearance(); }}>Diff appearance…</button>
-              <button type="button" className="dropdown-item" role="menuitem" tabIndex={-1}
-                aria-haspopup="dialog" onClick={() => { close(); setLanguageDialogOpen(true); }}>
-                Language: {syntaxLanguage === 'auto' ? `Auto (${SYNTAX_LANGUAGES[detectedLanguage]})`
-                  : SYNTAX_LANGUAGES[syntaxLanguage]}
-              </button>
-            </>}
-          </ToolbarMenu>
-
-          <ToolbarMenu name="Comparison filters" label="Filters" icon={<SlidersIcon size={14} />}
-            open={openMenu === 'filter'} onOpenChange={(open) => setOpenMenu(open ? 'filter' : null)}>
-            {(close) => <>
-              <MenuCheck checked={hideWhitespaceChanges} onToggle={() => onHideWhitespaceChangesChange(!hideWhitespaceChanges)}>
-                Ignore whitespace
-              </MenuCheck>
-              <MenuCheck checked={ignoreCase} onToggle={() => onIgnoreCaseChange(!ignoreCase)}>Ignore case</MenuCheck>
-              <MenuCheck checked={ignoreLineEndings} onToggle={() => onIgnoreLineEndingsChange(!ignoreLineEndings)}>
-                Ignore line endings
-              </MenuCheck>
-              <button type="button" className="dropdown-item" role="menuitem" tabIndex={-1}
-                onClick={() => { close(); onOpenAdvancedFilters(); }}>Advanced filters…</button>
-            </>}
-          </ToolbarMenu>
-
+          <div className="proof-filter-menu" role="group"
+            aria-label={activeFilters.length ? 'Active comparison filters' : 'Comparison filter controls'}>
+            {activeFilters.length > 0 && <span className="sr-only">Ignoring: {activeFilters.join(', ')}</span>}
+            <ToolbarMenu name="Comparison filters" label="Filters" icon={<>
+                <SlidersIcon size={14} />
+                {activeFilters.length > 0 && <span className="proof-filter-count" aria-hidden="true">{activeFilters.length}</span>}
+              </>}
+              open={openMenu === 'filter'} onOpenChange={(open) => setOpenMenu(open ? 'filter' : null)}>
+              {(close) => <>
+                {activeFilters.length > 0 && (
+                  <div className="dropdown-header active-text-filters" role="presentation">
+                    Ignoring: {activeFilters.join(', ')}
+                  </div>
+                )}
+                <MenuCheck checked={hideWhitespaceChanges} onToggle={() => onHideWhitespaceChangesChange(!hideWhitespaceChanges)}>
+                  Ignore whitespace
+                </MenuCheck>
+                <MenuCheck checked={ignoreCase} onToggle={() => onIgnoreCaseChange(!ignoreCase)}>Ignore case</MenuCheck>
+                <MenuCheck checked={ignoreLineEndings} onToggle={() => onIgnoreLineEndingsChange(!ignoreLineEndings)}>
+                  Ignore line endings
+                </MenuCheck>
+                <button type="button" className="dropdown-item" role="menuitem" tabIndex={-1}
+                  onClick={() => { close(); onOpenAdvancedFilters(); }}>Advanced filters…</button>
+              </>}
+            </ToolbarMenu>
+          </div>
           <button
             type="button"
             className="btn btn--small btn--toggle"
             aria-pressed={sidebarOpen}
             aria-expanded={sidebarOpen}
-            aria-controls={sidebarOpen ? (narrow ? 'text-details-sheet' : 'diff-sidebar') : undefined}
-            aria-haspopup={narrow ? 'dialog' : undefined}
+            aria-controls={sidebarOpen ? (sidebarIsDialog ? 'text-details-sheet' : 'diff-sidebar') : undefined}
+            aria-haspopup={sidebarIsDialog ? 'dialog' : undefined}
             data-details-toggle="true"
             onClick={onToggleSidebar}
-            title={sidebarOpen ? 'Hide diff details' : 'Show diff details'}
+            title={sidebarOpen ? 'Hide change outline and diff details' : 'Show change outline and diff details'}
             aria-label="Diff details"
           >
             <ListIcon size={14} />
@@ -303,6 +298,24 @@ export function DiffToolbar({
         </div>
 
         <div className="diff-toolbar__spacer" />
+
+        <ToolbarMenu name="View options" label="View" icon={<SlidersIcon size={14} />}
+          open={openMenu === 'view'} onOpenChange={(open) => setOpenMenu(open ? 'view' : null)}>
+          {(close) => <>
+            <MenuCheck checked={hideUnchangedLines} onToggle={() => onHideUnchangedLinesChange(!hideUnchangedLines)}>
+              Hide unchanged lines
+            </MenuCheck>
+            <MenuCheck checked={wrap} onToggle={() => onWrapChange(!wrap)}>Wrap long lines</MenuCheck>
+            <MenuCheck checked={lineNumbers} onToggle={() => onLineNumbersChange(!lineNumbers)}>Line numbers</MenuCheck>
+            <button type="button" className="dropdown-item" role="menuitem" tabIndex={-1}
+              aria-haspopup="dialog" onClick={() => { close(); onOpenAppearance(); }}>Diff appearance…</button>
+            <button type="button" className="dropdown-item" role="menuitem" tabIndex={-1}
+              aria-haspopup="dialog" onClick={() => { close(); setLanguageDialogOpen(true); }}>
+              Language: {syntaxLanguage === 'auto' ? `Auto (${SYNTAX_LANGUAGES[detectedLanguage]})`
+                : SYNTAX_LANGUAGES[syntaxLanguage]}
+            </button>
+          </>}
+        </ToolbarMenu>
 
         <ToolbarMenu name="Review tools" label="Review" icon={<ListIcon size={14} />}
           open={openMenu === 'review'} onOpenChange={open => setOpenMenu(open ? 'review' : null)} right>
@@ -459,11 +472,6 @@ export function DiffToolbar({
           }} />
       )}
 
-      {activeFilters.length > 0 && (
-        <div className="active-text-filters" role="group" aria-label="Active comparison filters">
-          <span>Ignoring:</span>{activeFilters.map((filter) => <span key={filter} className="filter-badge">{filter}</span>)}
-        </div>
-      )}
       {searchOpen && (
         <div className="diff-search-bar" role="search" aria-label="Find in diff"
           onKeyDown={(event) => {

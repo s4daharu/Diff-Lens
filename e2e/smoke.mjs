@@ -441,6 +441,7 @@ check('viewer opens after explicit Compare', true);
 await startNewTextDiff();
 await page.waitForSelector('.main--landing');
 
+await page.getByRole('button', { name: 'Samples', exact: true }).click();
 await page.getByRole('button', { name: 'Try with sample text' }).click();
 await page.waitForSelector('.diff-view--side', { timeout: 5000 });
 
@@ -456,7 +457,7 @@ check('toolbar visible', await page.locator('.diff-toolbar').isVisible());
 const changeNav = page.getByRole('group', { name: 'Change navigation', exact: true });
 await changeNav.getByRole('button', { name: 'Next change', exact: true }).click();
 check('toolbar can navigate changes without opening Details',
-  (await changeNav.getByRole('status').textContent())?.includes('1 /') &&
+  (await changeNav.getByRole('status').textContent())?.includes('Change 1 of') &&
   (await page.locator('.diff-row--active').count()) > 0);
 check('merge buttons are available next to changes',
   (await page.locator('.diff-view .diff-merge-slot button').count()) > 0);
@@ -698,7 +699,7 @@ check('case-differing texts show as different (no identical banner)', msgCount =
 
 // export menu: copy patch enabled, download works
 await page.getByRole('button', { name: 'Export options' }).click();
-await page.waitForSelector('.dropdown-menu');
+await page.getByRole('menu', { name: 'Export options', exact: true }).waitFor();
 const copyItem = page.getByRole('menuitem', { name: 'Copy patch' });
 check('copy patch enabled', await copyItem.isEnabled());
 const downloadPromise = page.waitForEvent('download');
@@ -795,11 +796,8 @@ check(
   'off-screen change navigation mounts the target row',
   (await page.locator('.diff-row--modified.diff-row--active').count()) === 1,
 );
-await page
-  .locator('.change-item-row')
-  .first()
-  .getByRole('button', { name: /Apply Changed .* to Original/ })
-  .click();
+await page.locator('.change-item').first().click();
+await page.locator('.current-merge').getByRole('button', { name: /Apply Changed .* to Original/ }).click();
 await page.waitForSelector('.sidebar-identical-msg', { timeout: 5000 });
 check(
   'virtualized off-screen section can merge by source range',
@@ -849,6 +847,7 @@ check('new diff clears panels', cleared);
 check('new diff keeps theme', themeBeforeNew === themeAfterNew, `${themeBeforeNew} → ${themeAfterNew}`);
 
 // keyboard shortcuts: ctrl/cmd+2 inline, ctrl/cmd+1 side-by-side
+await page.getByRole('button', { name: 'Samples', exact: true }).click();
 await page.getByRole('button', { name: 'Try with sample text' }).click();
 await page.waitForSelector('.diff-view--side', { timeout: 5000 });
 await page.keyboard.press('Control+2');
@@ -1003,6 +1002,7 @@ check('patch header uses uploaded name', patchText.includes('--- orig.txt'), pat
 
 // interactive gap expansion
 await startNewTextDiff();
+await page.getByRole('button', { name: 'Samples', exact: true }).click();
 await page.getByRole('button', { name: 'Try with sample text' }).click();
 await page.waitForSelector('.diff-view--side', { timeout: 5000 });
 await openSidebarOptions();
@@ -1024,11 +1024,11 @@ check(
 // diff navigation
 await page.getByLabel('Context lines').selectOption('all');
 await page.waitForTimeout(600);
-const navLabel = await page.locator('.diff-nav-label').textContent();
-check('diff nav displays section count', !!navLabel && navLabel.includes('section'), navLabel);
-await page.getByTitle('Next change section (Alt+N or Alt+Down)').click();
+const navLabel = await page.locator('.diff-change-nav [role=status]').textContent();
+check('diff nav displays section count', !!navLabel && navLabel.includes('change'), navLabel);
+await page.locator('.diff-change-nav').getByRole('button', { name: 'Next change', exact: true }).click();
 await page.waitForTimeout(300);
-const navLabelAfter = await page.locator('.diff-nav-label').textContent();
+const navLabelAfter = await page.locator('.diff-change-nav [role=status]').textContent();
 check('nav next updates section index', !!navLabelAfter && navLabelAfter.includes('1 of'), navLabelAfter);
 const activeRowNav = await page.locator('.diff-row--active').count();
 check('active change section highlighted', activeRowNav >= 1);
@@ -1070,22 +1070,16 @@ check(
 );
 
 await ensureSidebarOpen();
-await page
-  .locator('.change-item-row')
-  .first()
-  .getByRole('button', { name: /Apply Changed .* to Original/ })
-  .click();
+await page.locator('.change-item').first().click();
+await page.locator('.current-merge').getByRole('button', { name: /Apply Changed .* to Original/ }).click();
 await page.waitForTimeout(650);
 check(
   'multi-line merge recomputes remaining sections',
   (await page.locator('.change-item-row').count()) === 1,
 );
 
-await page
-  .locator('.change-item-row')
-  .first()
-  .getByRole('button', { name: /Apply Changed .* to Original/ })
-  .click();
+await page.locator('.change-item').first().click();
+await page.locator('.current-merge').getByRole('button', { name: /Apply Changed .* to Original/ }).click();
 await page.waitForSelector('.sidebar-identical-msg', { timeout: 5000 });
 check('repeated section merges can resolve the comparison', true);
 check(
@@ -1178,12 +1172,8 @@ check(
   'next moved navigation keeps a moved section active',
   (await page.locator('.change-item--active[data-move-role]').count()) === 1,
 );
-await page
-  .locator('.change-item-row')
-  .filter({ has: page.locator('.change-item[data-move-role]') })
-  .first()
-  .getByRole('button', { name: /Apply Changed .* to Original/ })
-  .click();
+await page.locator('.change-item[data-move-role]').first().click();
+await page.locator('.current-merge').getByRole('button', { name: /Apply Changed .* to Original/ }).click();
 await page.waitForSelector('.sidebar-identical-msg', { timeout: 5000 });
 check('moved pair merges atomically in one action', true);
 await page.keyboard.press('Control+z');
@@ -1248,7 +1238,7 @@ check(
 
 // preset samples dropdown
 await page.getByRole('button', { name: 'Samples' }).click();
-await page.waitForSelector('.dropdown-menu');
+await page.getByRole('group', { name: 'Sample comparisons', exact: true }).waitFor();
 await page.getByRole('button', { name: /API Config/ }).click();
 await discard().click();
 await page.waitForTimeout(600);
@@ -1259,16 +1249,16 @@ check('preset loaded JSON text', jsonVal.includes('CloudMetrics'), jsonVal.slice
 // text tools transform
 const testJson = '{"z": 100, "a": 200}';
 await ta.fill(testJson);
-await page.locator('.source-editor .input-panel--left').getByTitle(/Text tools/).click();
+await page.locator('.source-editor .input-panel--left').getByRole('button', { name: 'Text tools', exact: true }).click();
 await page.waitForSelector('.dropdown-item >> text=Format / Prettify JSON');
-await page.getByRole('button', { name: 'Format / Prettify JSON' }).click();
+await page.getByRole('menuitem', { name: 'Format / Prettify JSON' }).click();
 await page.waitForTimeout(300);
 const formattedVal = await ta.inputValue();
 check('text tool formatted JSON', formattedVal.includes('\n  "z": 100'), formattedVal);
 await ta.fill('alpha\nbeta\n');
 const unchangedSide = await ta2.inputValue();
-await page.locator('.source-editor .input-panel--left').getByTitle(/Text tools/).click();
-await page.getByRole('button', { name: 'Replace line breaks with spaces' }).click();
+await page.locator('.source-editor .input-panel--left').getByRole('button', { name: 'Text tools', exact: true }).click();
+await page.getByRole('menuitem', { name: 'Replace line breaks with spaces' }).click();
 check('flatten replaces each line break only in the selected source',
   (await ta.inputValue()) === 'alpha beta ' && (await ta2.inputValue()) === unchangedSide);
 const variantOriginal = '“quoted”\nday—night';
@@ -1446,11 +1436,8 @@ await page.waitForTimeout(100);
 const namesBeforeSessionMerge = (
   await page.locator('.source-chip__name').allTextContents()
 ).join('|');
-await page
-  .locator('.change-item-row')
-  .first()
-  .getByRole('button', { name: /Apply Changed .* to Original/ })
-  .click();
+await page.locator('.change-item').first().click();
+await page.locator('.current-merge').getByRole('button', { name: /Apply Changed .* to Original/ }).click();
 await page.waitForTimeout(700);
 check(
   'merge keeps session name and source filenames',

@@ -28,8 +28,6 @@ interface DiffSidebarProps {
   timeMs?: number;
   totalSections: number;
   currentSectionIndex: number | null;
-  onNextSection: () => void;
-  onPrevSection: () => void;
   totalMovedSections: number;
   currentMovedSectionIndex: number | null;
   onNextMovedSection: () => void;
@@ -191,8 +189,6 @@ export function DiffSidebar({
   timeMs,
   totalSections,
   currentSectionIndex,
-  onNextSection,
-  onPrevSection,
   totalMovedSections,
   currentMovedSectionIndex,
   onNextMovedSection,
@@ -211,7 +207,7 @@ export function DiffSidebar({
   onSyntaxChange,
   onClose,
 }: DiffSidebarProps) {
-  const listRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const optionsRef = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
@@ -235,7 +231,7 @@ export function DiffSidebar({
   return (
     <aside
       id="diff-sidebar"
-      className="diff-sidebar"
+      className="diff-sidebar proof-change-rail"
       aria-labelledby="diff-sidebar-title"
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
@@ -246,7 +242,10 @@ export function DiffSidebar({
       }}
     >
       <div className="diff-sidebar__header">
-        <h2 id="diff-sidebar-title">Diff details</h2>
+        <div>
+          <span className="proof-rail-eyebrow" id="diff-sidebar-title">Diff details</span>
+          <h2>Changes</h2>
+        </div>
         <button
           type="button"
           data-dialog-focus
@@ -277,126 +276,9 @@ export function DiffSidebar({
 
       {!equalityLabel && stats && (
         <>
-          <div className="sidebar-section">
-            <h3 className="sidebar-heading">Overview</h3>
-            <div className="sidebar-stats">
-              <span
-                className="pill pill--added"
-                title="Lines present only in the changed text"
-              >
-                <span className="pill__side">
-                  <span className="pill__dot" /> Added
-                </span>
-                <span className="pill__count">{stats.added}</span>
-              </span>
-              <span
-                className="pill pill--removed"
-                title="Lines present only in the original text"
-              >
-                <span className="pill__side">
-                  <span className="pill__dot" /> Removed
-                </span>
-                <span className="pill__count">{stats.removed}</span>
-              </span>
-              <span
-                className="pill pill--changed"
-                title="Lines modified in place"
-              >
-                <span className="pill__side">
-                  <span className="pill__dot" /> Changed
-                </span>
-                <span className="pill__count">{stats.changed}</span>
-              </span>
-              <span
-                className="pill pill--unchanged"
-                title="Lines that are the same in both texts"
-              >
-                <span className="pill__side">
-                  <span className="pill__dot" /> Unchanged
-                </span>
-                <span className="pill__count">{stats.unchanged}</span>
-              </span>
-            </div>
-
-            {totalDiffLines > 0 && (
-              <div
-                className="diff-meter diff-meter--block"
-                title={`Differences: ${stats.added} added, ${stats.removed} removed, ${stats.changed} changed`}
-                aria-hidden="true"
-              >
-                {stats.added > 0 && (
-                  <div
-                    className="diff-meter__segment diff-meter__segment--add"
-                    style={{ width: `${pct(stats.added)}%` }}
-                  />
-                )}
-                {stats.removed > 0 && (
-                  <div
-                    className="diff-meter__segment diff-meter__segment--del"
-                    style={{ width: `${pct(stats.removed)}%` }}
-                  />
-                )}
-                {stats.changed > 0 && (
-                  <div
-                    className="diff-meter__segment diff-meter__segment--mod"
-                    style={{ width: `${pct(stats.changed)}%` }}
-                  />
-                )}
-              </div>
-            )}
-
-            <span className="sidebar-sizes">
-              {stats.oldLines} → {stats.newLines} lines
-              {timeMs != null && ` · computed in ${Math.round(timeMs)} ms`}
-            </span>
-          </div>
-
           {totalSections > 0 && (
             <div className="sidebar-section">
-              <h3 className="sidebar-heading">Navigation</h3>
-              <div
-                className="diff-nav-group"
-                role="group"
-                aria-label="Change section navigation"
-              >
-                <span className="diff-nav-label">
-                  {currentSectionIndex != null
-                    ? `${currentSectionIndex + 1} of ${totalSections} sections`
-                    : `${totalSections} ${totalSections === 1 ? 'section' : 'sections'}`}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn--small btn--icon"
-                  onClick={onPrevSection}
-                  title="Previous change section (Alt+P or Alt+Up)"
-                  aria-label="Previous change section"
-                >
-                  <ChevronUpIcon size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--small btn--icon"
-                  onClick={onNextSection}
-                  title="Next change section (Alt+N or Alt+Down)"
-                  aria-label="Next change section"
-                >
-                  <ChevronDownIcon size={14} />
-                </button>
-              </div>
-
-              {currentSection && (
-                <div className="current-merge">
-                  <span className="current-merge__label">
-                    Resolve current section
-                  </span>
-                  <MergeButtons
-                    disabled={mergeDisabled}
-                    entry={currentSection}
-                    onMerge={onMergeSection}
-                  />
-                </div>
-              )}
-
+              <h3 className="sidebar-heading">Change outline <span>{totalSections.toLocaleString()}</span></h3>
               {totalMovedSections > 0 && (
                 <div
                   className="diff-nav-group diff-nav-group--moved"
@@ -429,12 +311,28 @@ export function DiffSidebar({
                 </div>
               )}
 
+              {currentSection && currentSectionIndex != null && (
+                <div className="current-merge">
+                  <span className="current-merge__label">
+                    Selected change {currentSectionIndex + 1} · {formatLocation(currentSection)}
+                  </span>
+                  <MergeButtons disabled={mergeDisabled} entry={currentSection} onMerge={onMergeSection} />
+                  {currentSection.movePeerRowIndex != null && (
+                    <button type="button" className="move-pair-btn"
+                      onClick={() => onJumpToMovePair(currentSection.rowIndex)}
+                      aria-label={`Jump to paired moved section for section ${currentSectionIndex + 1}`}>
+                      Jump to paired move
+                    </button>
+                  )}
+                </div>
+              )}
+
               {sections.length > 0 && (
-                <div className="changes-list" ref={listRef}>
+                <ul className="changes-list" aria-label="Change outline" ref={listRef}>
                   {sections.map((entry, i) => {
                     const label = sectionLabel(entry);
                     return (
-                      <div
+                      <li
                         key={entry.rowIndex}
                         className={`change-item-row${
                           entry.moveRole
@@ -468,7 +366,7 @@ export function DiffSidebar({
                               : ''
                           }`}
                         >
-                          <span className="change-item__idx">§{i + 1}</span>
+                          <span className="change-item__idx">{String(i + 1).padStart(2, '0')}</span>
                           <span className="change-item__loc">
                             {formatLocation(entry)}
                           </span>
@@ -477,35 +375,93 @@ export function DiffSidebar({
                             {entry.count > 1 && ` ×${entry.count}`}
                           </span>
                         </button>
-                        <MergeButtons
-                          disabled={mergeDisabled}
-                          entry={entry}
-                          onMerge={onMergeSection}
-                          compact
-                        />
-                        {entry.movePeerRowIndex != null && (
-                          <button
-                            type="button"
-                            className="move-pair-btn"
-                            onClick={() => onJumpToMovePair(entry.rowIndex)}
-                            title="Jump to paired moved section"
-                            aria-label={`Jump to paired moved section for section ${i + 1}`}
-                          >
-                            Pair ↔
-                          </button>
-                        )}
-                      </div>
+                      </li>
                     );
                   })}
-                  {hiddenSections > 0 && (
-                    <span className="changes-more">
-                      +{hiddenSections.toLocaleString()} more sections not listed
-                    </span>
-                  )}
-                </div>
+                </ul>
+              )}
+              {hiddenSections > 0 && (
+                <span className="changes-more">
+                  +{hiddenSections.toLocaleString()} more sections not listed
+                </span>
               )}
             </div>
           )}
+          <details className="proof-line-stats">
+            <summary>Line statistics</summary>
+            <div className="sidebar-options__body">
+              <div className="sidebar-stats">
+                <span
+                  className="pill pill--added"
+                  title="Lines present only in the changed text"
+                >
+                  <span className="pill__side">
+                    <span className="pill__dot" /> Added
+                  </span>
+                  <span className="pill__count">{stats.added}</span>
+                </span>
+                <span
+                  className="pill pill--removed"
+                  title="Lines present only in the original text"
+                >
+                  <span className="pill__side">
+                    <span className="pill__dot" /> Removed
+                  </span>
+                  <span className="pill__count">{stats.removed}</span>
+                </span>
+                <span
+                  className="pill pill--changed"
+                  title="Lines modified in place"
+                >
+                  <span className="pill__side">
+                    <span className="pill__dot" /> Changed
+                  </span>
+                  <span className="pill__count">{stats.changed}</span>
+                </span>
+                <span
+                  className="pill pill--unchanged"
+                  title="Lines that are the same in both texts"
+                >
+                  <span className="pill__side">
+                    <span className="pill__dot" /> Unchanged
+                  </span>
+                  <span className="pill__count">{stats.unchanged}</span>
+                </span>
+              </div>
+
+              {totalDiffLines > 0 && (
+                <div
+                  className="diff-meter diff-meter--block"
+                  title={`Differences: ${stats.added} added, ${stats.removed} removed, ${stats.changed} changed`}
+                  aria-hidden="true"
+                >
+                  {stats.added > 0 && (
+                    <div
+                      className="diff-meter__segment diff-meter__segment--add"
+                      style={{ width: `${pct(stats.added)}%` }}
+                    />
+                  )}
+                  {stats.removed > 0 && (
+                    <div
+                      className="diff-meter__segment diff-meter__segment--del"
+                      style={{ width: `${pct(stats.removed)}%` }}
+                    />
+                  )}
+                  {stats.changed > 0 && (
+                    <div
+                      className="diff-meter__segment diff-meter__segment--mod"
+                      style={{ width: `${pct(stats.changed)}%` }}
+                    />
+                  )}
+                </div>
+              )}
+
+              <span className="sidebar-sizes">
+                {stats.oldLines} → {stats.newLines} lines
+                {timeMs != null && ` · computed in ${Math.round(timeMs)} ms`}
+              </span>
+            </div>
+          </details>
         </>
       )}
 

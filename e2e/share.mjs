@@ -42,6 +42,7 @@ try {
   const incoming = await context.newPage();
   const draftKey = 'difflens:text-draft';
   await outgoing.waitForFunction((key) => localStorage.getItem(key)?.includes('Changed <b>plain</b>'), draftKey);
+  await outgoing.close();
   await incoming.goto(`${origin}/`);
   await incoming.reload();
   const oldDraft = await incoming.evaluate((key) => localStorage.getItem(key), draftKey);
@@ -79,6 +80,7 @@ try {
   await openShare(incoming);
   await incoming.getByRole('button', { name: 'Export session file', exact: true }).click();
   await incoming.getByRole('dialog', { name: /Export comparison session/i }).waitFor();
+  await incoming.close();
 
   const freshFromLink = async (page) => {
     await page.goto(link.href);
@@ -111,6 +113,7 @@ try {
   await scratch.waitForFunction(key => localStorage.getItem(key)?.includes('New independent changed'), draftKey);
   await scratch.reload();
   assert.equal(await scratch.getByRole('textbox', { name: 'Changed text' }).inputValue(), 'New independent changed');
+  await scratch.close();
   // A saved copy should keep the link's preferences even though opening the link
   // itself must never persist them. Use a separate browser context to prevent
   // unrelated draft writes in the other open tabs from affecting the assertions.

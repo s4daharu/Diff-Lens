@@ -4,9 +4,10 @@ import {
   APPEARANCE_ROLES,
   DEFAULT_DIFF_APPEARANCE,
   appearanceDecorations,
+  appearanceDefaultColorTokens,
   normalizeDiffAppearance,
   validateAppearanceColors,
-  type AppearanceColors,
+  readAppearanceDefaultColors,
   type AppearanceDecoration,
   type AppearanceRole,
   type AppearanceStyle,
@@ -23,27 +24,6 @@ const ROLE_NAMES: Record<AppearanceRole, string> = {
   'inline-removed': 'Removed text within a line',
   'moved-from': 'Moved from',
   'moved-to': 'Moved to',
-};
-
-const SWATCHES: Record<AppearanceTheme, Record<AppearanceRole, AppearanceColors>> = {
-  light: {
-    added: { foreground: '#10201f', background: '#e8f7ee' },
-    removed: { foreground: '#10201f', background: '#fdeded' },
-    changed: { foreground: '#10201f', background: '#fff5d9' },
-    'inline-added': { foreground: '#16703f', background: '#c6edd5' },
-    'inline-removed': { foreground: '#b3243b', background: '#f9ced2' },
-    'moved-from': { foreground: '#10201f', background: '#fdeded' },
-    'moved-to': { foreground: '#10201f', background: '#e8f7ee' },
-  },
-  dark: {
-    added: { foreground: '#e5efee', background: '#0f2a1d' },
-    removed: { foreground: '#e5efee', background: '#2c1519' },
-    changed: { foreground: '#e5efee', background: '#2a2410' },
-    'inline-added': { foreground: '#7fe3aa', background: '#1a4630' },
-    'inline-removed': { foreground: '#ff9fa8', background: '#4d2329' },
-    'moved-from': { foreground: '#e5efee', background: '#2c1519' },
-    'moved-to': { foreground: '#e5efee', background: '#0f2a1d' },
-  },
 };
 
 function Decorations({
@@ -99,11 +79,15 @@ export function DiffAppearanceDialog({
     },
   }));
   const colors = entry.colors;
-  const sample = colors && !selectedError ? colors : SWATCHES[palette][role];
+  const customPreview = colors && !selectedError ? colors : undefined;
+  const tokens = appearanceDefaultColorTokens(palette, role);
+  const moved = role === 'moved-from' || role === 'moved-to';
   const decoration = appearanceDecorations(role, entry);
   const preview: CSSProperties = {
-    color: sample.foreground,
-    backgroundColor: sample.background,
+    color: customPreview?.foreground ?? `var(${tokens.foreground})`,
+    backgroundColor: customPreview?.background ?? `var(${tokens.background})`,
+    backgroundImage: moved && !customPreview ? `var(--proof-${palette}-move-wash)` : undefined,
+    boxShadow: moved ? `inset 3px 0 0 var(--proof-${palette}-accent)` : undefined,
     fontWeight: entry.bold ? 700 : role.startsWith('inline-') ? 600 : undefined,
     fontStyle: entry.italic ? 'italic' : undefined,
     textDecorationLine: decoration?.line ?? (role === 'inline-removed' ? 'line-through' : undefined),
@@ -146,7 +130,15 @@ export function DiffAppearanceDialog({
             </label>
             <label className="diff-appearance__check diff-appearance__full">
               <input type="checkbox" checked={!!entry.colors}
-                onChange={(event) => change({ colors: event.target.checked ? SWATCHES[palette][role] : undefined })} />
+                onChange={(event) => {
+                  if (!event.currentTarget.checked) {
+                    change({ colors: undefined });
+                    return;
+                  }
+                  const style = getComputedStyle(event.currentTarget);
+                  const defaults = readAppearanceDefaultColors(palette, role, (key) => style.getPropertyValue(key));
+                  if (defaults) change({ colors: defaults });
+                }} />
               Use custom colors
             </label>
             {colors && (

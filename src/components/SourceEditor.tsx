@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { PencilIcon } from './Icons';
 
 type EditorSide = 'both' | 'left' | 'right';
 
@@ -41,7 +40,7 @@ export function SourceEditor({ children, onClose, narrow }: {
       }}
     >
       <header className="source-editor__header">
-        <h2 id="source-editor-title"><PencilIcon size={15} /> Edit sources</h2>
+        <h2 id="source-editor-title">Edit sources</h2>
         <div className="source-editor__modes" role="group" aria-label="Sources to edit">
           {([['both', 'Both'], ['left', 'Original'], ['right', 'Changed']] as const)
             .filter(([value]) => value !== 'both' || !narrow)

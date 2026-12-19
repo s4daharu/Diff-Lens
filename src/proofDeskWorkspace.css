@@ -1,0 +1,68 @@
+/* Desktop-first text layout. Keep report printing and the image app isolated. */
+@media screen {
+  .app--text .proof-desk .main--landing {
+    width: min(100%, 1440px);
+    max-width: none;
+    padding: clamp(22px, 4vw, 48px) clamp(16px, 4vw, 52px) 32px;
+    gap: 18px;
+  }
+  .app--text .proof-desk .text-intro {
+    text-align: left;
+    padding: 0 0 4px;
+  }
+  .app--text .proof-desk .proof-desk__eyebrow {
+    margin: 0 0 8px;
+    font-size: .75rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    letter-spacing: .09em;
+    text-transform: uppercase;
+  }
+  .app--text .proof-desk .text-intro h1 {
+    font-size: clamp(1.8rem, 3.4vw, 3rem);
+    letter-spacing: -.04em;
+  }
+  .app--text .proof-desk .text-intro p:not(.proof-desk__eyebrow) {
+    margin: 8px 0 0;
+    max-width: 64ch;
+  }
+  .app--text .proof-desk .text-start {
+    justify-content: flex-start;
+  }
+  .app--text .proof-desk .main--workspace {
+    width: 100%;
+    padding: 10px clamp(12px, 1.8vw, 28px) 14px;
+    gap: 8px;
+  }
+  .app--text .proof-desk .workspace {
+    gap: 12px;
+  }
+  .app--text .proof-desk .workspace--sidebar-open {
+    grid-template-columns: minmax(218px, 246px) minmax(0, 1fr);
+  }
+  .app--text .proof-desk__changes-dialog {
+    max-height: min(84dvh, 740px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-elev);
+    box-shadow: var(--shadow-md);
+  }
+  .app--text .proof-desk__changes-dialog .diff-sidebar {
+    border: 0;
+    box-shadow: none;
+  }
+  @media (max-width: 640px) {
+    .app--text .proof-desk .main--landing {
+      padding-inline: 12px;
+      padding-bottom: 94px;
+    }
+    .app--text .proof-desk .main--workspace {
+      padding-inline: 8px;
+    }
+    .app--text .proof-desk .text-start {
+      justify-content: center;
+    }
+  }
+}

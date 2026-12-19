@@ -34,11 +34,16 @@ try {
   check('direct line note action opens on the exact comparison side and physical line',
     (await reviewDialog.getByLabel('Source', { exact: true }).inputValue()) === 'changed' &&
     (await reviewDialog.getByLabel('Line number', { exact: true }).inputValue()) === '3');
+  check('direct note opens with the composer focused',
+    await reviewDialog.getByLabel('Note', { exact: true }).evaluate(node => document.activeElement === node));
   await reviewDialog.getByRole('button', { name: 'Copy changed block' }).click();
   await reviewDialog.getByText('Copied changed block.', { exact: true }).waitFor();
   assert.equal(await reviewTab.evaluate(() => navigator.clipboard.readText()), 'new line');
   await checkTextReview(reviewTab);
   await reviewDialog.getByRole('button', { name: 'Close review', exact: true }).click();
+  check('closing a direct note restores its line action',
+    await reviewTab.getByRole('button', { name: 'Add review note to changed line 3', exact: true })
+      .evaluate(node => document.activeElement === node));
   await reviewTab.getByRole('button', { name: 'New diff', exact: true }).click();
   const replaceWithNotes = reviewTab.getByRole('button', { name: 'Keep editing', exact: true });
   check('replacing text with line notes warns before discarding them',

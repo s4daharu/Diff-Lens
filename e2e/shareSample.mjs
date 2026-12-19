@@ -57,6 +57,7 @@ try {
     if (useLandingSample) {
       await page.getByRole('button', { name: 'New diff', exact: true }).click();
       await page.getByRole('button', { name: 'Discard and continue', exact: true }).click();
+      await page.getByRole('button', { name: 'Samples', exact: true }).click();
       await page.getByRole('button', { name: 'Try with sample text', exact: true }).click();
     } else {
       await page.getByRole('button', { name: 'Samples', exact: true }).click();

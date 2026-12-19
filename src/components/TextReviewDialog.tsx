@@ -132,24 +132,25 @@ function ReviewBody({ book, setBook, result, selectedSection, visibleRows, initi
   const [body, setBody] = useState('');
   const [message, setMessage] = useState('');
   const canAdd = Boolean(summary && preview !== null && body.trim() && book.notes.length < MAX_NOTES);
+  const changeSummary = <section aria-labelledby="text-review-summary">
+    <h4 id="text-review-summary">Change summary</h4>
+    {summary ? <>
+      <p><strong>Whole comparison: </strong><LineCounts counts={summary.whole} /></p>
+      {summary.selection && selected && <>
+        <p><strong>Selected change: </strong><LineCounts counts={summary.selection} /></p>
+        <SelectedBlockCopy rows={selected} original={book.original} changed={book.changed} />
+      </>}
+      <p className="text-review__muted">Line counts use the current comparison filters. They do not explain why the content changed.</p>
+    </> : <p>A complete, current comparison is needed for a summary.</p>}
+  </section>;
   return <TextDialog labelId="text-review-heading" descriptionId="text-review-help" className="text-confirm modal-card text-review" onClose={onClose}>
     <header className="modal-header">
       <h3 id="text-review-heading" className="modal-title">Review comparison</h3>
-      <button type="button" data-dialog-focus className="btn btn--small btn--icon" aria-label="Close review" onClick={onClose}><CloseIcon size={16} /></button>
+      <button type="button" data-dialog-focus={initialAnchor ? undefined : true} className="btn btn--small btn--icon" aria-label="Close review" onClick={onClose}><CloseIcon size={16} /></button>
     </header>
     <div className="modal-body text-review__body">
-      <section aria-labelledby="text-review-summary"><h4 id="text-review-summary">Change summary</h4>
-        {summary ? <>
-          <p><strong>Whole comparison: </strong><LineCounts counts={summary.whole} /></p>
-          {summary.selection && selected && <>
-            <p><strong>Selected change: </strong><LineCounts counts={summary.selection} /></p>
-            <SelectedBlockCopy rows={selected} original={book.original} changed={book.changed} />
-          </>}
-          <p className="text-review__muted">Line counts use the current comparison filters. They do not explain why the content changed.</p>
-        </> : <p>A complete, current comparison is needed for a summary.</p>}
-      </section>
+      {!initialAnchor && changeSummary}
       <section aria-labelledby="text-review-notes"><h4 id="text-review-notes">Line notes</h4>
-        <p id="text-review-help" className="text-review__muted">Private to this open comparison unless you download a notes file. Notes are never sent to a server by DiffLens. Editing a source detaches its earlier notes; replacing the comparison or reloading clears them.</p>
         <form onSubmit={e => {
           e.preventDefault();
           if (!canAdd) return;
@@ -164,19 +165,24 @@ function ReviewBody({ book, setBook, result, selectedSection, visibleRows, initi
             </select></label>
             <label>Line number<input type="number" min="1" step="1" value={lineInput} onChange={e => setLineInput(e.target.value)} /></label>
           </div>
-          <code className="text-review__preview" dir="auto">{preview === null ? 'No line at this location.' : preview === '' ? '(blank line)' :
-            preview.length > 160 ? preview.slice(0,159) + '…' : preview}</code>
-          <label>Note<textarea value={body} onChange={e => setBody(e.target.value)} rows={3} maxLength={MAX_NOTE_LENGTH} /></label>
+          <div className="text-review__fragment">
+            <span id="text-review-location-name" className="text-review__fragment-label">{preview === null ? 'No matching source line' : `${sideName(side)} · line ${line}`}</span>
+            <code className="text-review__preview" dir="auto">{preview === null ? 'No line at this location.' : preview === '' ? '(blank line)' :
+              preview.length > 160 ? preview.slice(0,159) + '…' : preview}</code>
+          </div>
+          <label>Note<textarea data-dialog-focus={initialAnchor ? true : undefined} aria-describedby="text-review-location-name" value={body} onChange={e => setBody(e.target.value)} rows={3} maxLength={MAX_NOTE_LENGTH} /></label>
           <button className="btn btn--primary" type="submit" disabled={!canAdd}>Add line note</button>
           {book.notes.length >= MAX_NOTES && <p>Remove a note before adding another (limit: {MAX_NOTES}).</p>}
           <span className="text-review__announce" role="status">{message}</span>
         </form>
+        <p id="text-review-help" className="text-review__muted">Private to this open comparison unless you download a notes file. Notes are never sent to a server by DiffLens. Editing a source detaches its earlier notes; replacing the comparison or reloading clears them.</p>
         {book.notes.length > 0 && <ol className="text-review__notes" aria-label="Line notes">
           {book.notes.map(note => <NoteCard key={note.id} note={note} attached={isAttached(book, note)}
             onEdit={raw => setBook(current => changeNote(current, book.workspaceKey, note.id, raw))}
             onDelete={() => setBook(current => deleteNote(current, book.workspaceKey, note.id))} />)}
         </ol>}
       </section>
+      {initialAnchor && changeSummary}
       <ReviewNoteFiles book={book} setBook={setBook} />
     </div>
   </TextDialog>;

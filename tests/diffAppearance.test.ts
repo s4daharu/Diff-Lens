@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   APPEARANCE_ROLES, DEFAULT_DIFF_APPEARANCE, diffAppearanceStyle,
-  normalizeDiffAppearance, contrastRatio, validateAppearanceColors,
+  normalizeDiffAppearance, contrastRatio, validateAppearanceColors, readAppearanceDefaultColors,
 } from '../src/lib/diffAppearance.ts';
 
 assert.equal(APPEARANCE_ROLES.length, 7);
@@ -48,3 +48,48 @@ assert.match(css, /@media print/);
 assert.match(css, /--dla-print-added-fg/);
 assert.match(css, /print-report__row--modified-part/);
 assert.match(css, /diff-row--modified-part/);
+
+// The same deterministic tokens must drive the display, initial custom
+// color values, and the explicitly light print results (even in dark mode).
+const proofDesk = readFileSync(new URL('../src/proofDeskShell.css', import.meta.url), 'utf8');
+const lightProofDesk = proofDesk.split(':root[data-theme=')[0];
+const darkProofDesk = proofDesk.split(':root[data-theme=')[1];
+assert.match(lightProofDesk, /--add-bg:\s*var\(--proof-light-add-bg\);/);
+assert.match(darkProofDesk, /--add-bg:\s*var\(--proof-dark-add-bg\);/);
+assert.match(css, /--dl-kind-default-bg:\s*var\(--proof-light-add-bg\);/);
+assert.match(css, /var\(--dla-print-inline-removed-fg, var\(--proof-light-del-text\)\)/);
+assert.match(css, /background-image:\s*var\(--dl-row-gradient, var\(--proof-move-wash\)\)/);
+
+const primaryTokens = new Map([...proofDesk.matchAll(/(--proof-(?:light|dark)-[a-z-]+):\s*(#[0-9a-f]{6});/g)]
+  .map((match) => [match[1], match[2]]));
+const token = (name: string) => primaryTokens.get(name) ?? '';
+const defaults = {
+  light: {
+    added: ['#21252b', '#e6f2ed'],
+    removed: ['#21252b', '#fae9ec'],
+    changed: ['#21252b', '#fbf2da'],
+    'inline-added': ['#175248', '#c6e8db'],
+    'inline-removed': ['#842e3c', '#f3cfd6'],
+    'moved-from': ['#21252b', '#fae9ec'],
+    'moved-to': ['#21252b', '#e6f2ed'],
+  },
+  dark: {
+    added: ['#f0eee9', '#263a34'],
+    removed: ['#f0eee9', '#422b34'],
+    changed: ['#f0eee9', '#3b3325'],
+    'inline-added': ['#b5edda', '#315346'],
+    'inline-removed': ['#ffbcc7', '#593642'],
+    'moved-from': ['#f0eee9', '#422b34'],
+    'moved-to': ['#f0eee9', '#263a34'],
+  },
+} as const;
+for (const theme of ['light', 'dark'] as const) {
+  for (const role of APPEARANCE_ROLES) {
+    const [foreground, background] = defaults[theme][role];
+    assert.deepEqual(readAppearanceDefaultColors(theme, role, (name) => `  ${token(name)}  `),
+      { foreground, background }, `${theme} ${role} picker inherits the rendered colors`);
+    assert.ok(contrastRatio(foreground, background) >= 4.5);
+  }
+}
+assert.equal(readAppearanceDefaultColors('dark', 'added', () => ''), undefined);
+assert.equal(readAppearanceDefaultColors('dark', 'added', () => '#ffffff'), undefined);

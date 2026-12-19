@@ -82,8 +82,7 @@
   }
 
   .app :is(.diff-row--moved-from, .diff-row--moved-to) {
-    background-image: var(--dl-row-gradient,
-      linear-gradient(to right, color-mix(in srgb, var(--accent) 10%, transparent), transparent 28%));
+    background-image: var(--dl-row-gradient, var(--proof-move-wash));
   }
 
   .app .diff-row .cell__text {
@@ -125,7 +124,8 @@
     --dl-kind-italic: var(--dla-print-added-italic);
     --dl-kind-decoration: var(--dla-print-added-decoration);
     --dl-kind-decoration-style: var(--dla-print-added-decoration-style);
-    --dl-kind-default-bg: #e8f7ee;
+    --dl-kind-default-bg: var(--proof-light-add-bg);
+    --dl-kind-default-fg: var(--proof-light-text);
   }
 
   .app .print-report__row--deleted {
@@ -136,7 +136,8 @@
     --dl-kind-italic: var(--dla-print-removed-italic);
     --dl-kind-decoration: var(--dla-print-removed-decoration);
     --dl-kind-decoration-style: var(--dla-print-removed-decoration-style);
-    --dl-kind-default-bg: #fcebec;
+    --dl-kind-default-bg: var(--proof-light-del-bg);
+    --dl-kind-default-fg: var(--proof-light-text);
   }
 
   .app .print-report__row--modified {
@@ -147,7 +148,8 @@
     --dl-kind-italic: var(--dla-print-changed-italic);
     --dl-kind-decoration: var(--dla-print-changed-decoration);
     --dl-kind-decoration-style: var(--dla-print-changed-decoration-style);
-    --dl-kind-default-bg: #fff8db;
+    --dl-kind-default-bg: var(--proof-light-mod-bg);
+    --dl-kind-default-fg: var(--proof-light-text);
   }
 
   .app .print-report__row--modified-part {
@@ -189,7 +191,7 @@
   }
 
   .app .print-report__row .print-report__code {
-    color: var(--dl-row-fg, inherit);
+    color: var(--dl-row-fg, var(--dl-kind-default-fg, inherit));
     font-weight: var(--dl-row-weight, inherit);
     font-style: var(--dl-row-italic, inherit);
   }
@@ -204,8 +206,8 @@
   }
 
   .app .print-hl--add {
-    background-color: var(--dla-print-inline-added-bg, #bce9ce);
-    color: var(--dla-print-inline-added-fg, #172033);
+    background-color: var(--dla-print-inline-added-bg, var(--proof-light-add-bg-strong));
+    color: var(--dla-print-inline-added-fg, var(--proof-light-add-text));
     font-weight: var(--dla-print-inline-added-weight, inherit);
     font-style: var(--dla-print-inline-added-italic, inherit);
     text-decoration-line: var(--dla-print-inline-added-decoration, var(--dl-row-decoration, none));
@@ -213,8 +215,8 @@
   }
 
   .app .print-hl--del {
-    background-color: var(--dla-print-inline-removed-bg, #f5bfc1);
-    color: var(--dla-print-inline-removed-fg, #172033);
+    background-color: var(--dla-print-inline-removed-bg, var(--proof-light-del-bg-strong));
+    color: var(--dla-print-inline-removed-fg, var(--proof-light-del-text));
     font-weight: var(--dla-print-inline-removed-weight, inherit);
     font-style: var(--dla-print-inline-removed-italic, inherit);
     text-decoration-line: var(--dla-print-inline-removed-decoration, var(--dl-row-decoration, line-through));
