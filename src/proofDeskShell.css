@@ -1,4 +1,4 @@
-/* Proof Desk: desktop-first neutrals restricted to the text comparison. */
+/* Proof Desk: desktop-first neutrals for the text workspace. */
 .app--text {
   /* Keep both named palettes available regardless of the active theme.
      The appearance editor and the light-only print report read these too. */
@@ -142,34 +142,6 @@
   font: 730 16px/1 var(--font-mono);
 }
 
-.header--proof-desk .comparison-type-switch {
-  order: 0;
-  flex: 0 0 auto;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  box-shadow: none;
-}
-
-.header--proof-desk .comparison-type-switch__button {
-  min-block-size: 29px;
-  padding: 4px 11px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  font-size: 12px;
-  line-height: 1.1;
-  box-shadow: none;
-}
-
-.header--proof-desk .comparison-type-switch__button--active,
-.header--proof-desk .comparison-type-switch__button--active:hover {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-  box-shadow: none;
-}
-
 .header--proof-desk .header__actions {
   flex: 0 1 auto;
   min-inline-size: 0;
@@ -309,7 +281,6 @@
     flex-wrap: wrap;
   }
 
-  .header--proof-desk .comparison-type-switch__button,
   .header--proof-desk .header__actions .btn {
     min-block-size: 44px;
   }

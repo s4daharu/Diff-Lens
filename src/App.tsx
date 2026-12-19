@@ -15,11 +15,9 @@ import { AiSummaryDialog } from './components/AiSummaryDialog';
 import { TextReviewDialog } from './components/TextReviewDialog';
 import { DiffAppearanceDialog } from './components/DiffAppearanceDialog';
 import { PrintReport } from './components/PrintReport';
-import { ImageComparison } from './components/ImageComparison';
 import { SwapIcon } from './components/Icons';
 import {
   DEFAULT_OPTIONS,
-  type ComparisonType,
   type DiffOptions,
   type DiffResult,
   type SamplePreset,
@@ -54,7 +52,7 @@ import {
   detectLang,
   type LineTokenizer,
 } from './lib/highlighter';
-import { MAX_FILE_BYTES } from './components/InputPanel';
+import { readTextSourceFile } from './lib/textSourceFile';
 import {
   MAX_SESSION_FILE_BYTES,
   createComparisonSession,
@@ -266,10 +264,6 @@ export default function App() {
     sharedWorkspace,
   );
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
-  const [comparisonType, setComparisonType] =
-    useState<ComparisonType>('text');
-  const [imageBusy, setImageBusy] = useState(false);
-  const [imageResetToken, setImageResetToken] = useState(0);
 
   const [result, setResult] = useState<DiffResult | null>(null);
   const [resultInput, setResultInput] = useState<ComparisonInput | null>(null);
@@ -361,6 +355,15 @@ export default function App() {
   const replaceResolver = useRef<((confirmed: boolean) => void) | null>(null);
   const replacementInFlight = useRef(false);
   const importRequestId = useRef(0);
+  const sourceReadTickets = useRef({ old: 0, new: 0 });
+  const beginSourceRead = useCallback((side: 'old' | 'new') => {
+    const ticket = ++sourceReadTickets.current[side];
+    return () => sourceReadTickets.current[side] === ticket;
+  }, []);
+  const invalidateSourceReads = useCallback(() => {
+    sourceReadTickets.current.old++;
+    sourceReadTickets.current.new++;
+  }, []);
   const incomingShareEpoch = useRef(0);
   const savedRevision = useRef<{ id: string; value: string } | null>(
     draft.savedId && draft.savedRevision ? { id: draft.savedId, value: draft.savedRevision } : null,
@@ -387,10 +390,10 @@ export default function App() {
   const saveStatus: SaveStatus = activeSavedId && saving?.id === activeSavedId ? 'saving'
     : savedBaseline && equalSnapshots(savedBaseline, sessionSnapshot) ? 'saved'
     : activeSavedId && !savedBaseline && !savedLoadError ? 'checking' : 'unsaved';
-  const currentWorkspace = useRef({ sessionSnapshot, comparisonType, hasCompared });
+  const currentWorkspace = useRef({ sessionSnapshot, hasCompared });
   useLayoutEffect(() => {
-    currentWorkspace.current = { sessionSnapshot, comparisonType, hasCompared };
-  }, [sessionSnapshot, comparisonType, hasCompared]);
+    currentWorkspace.current = { sessionSnapshot, hasCompared };
+  }, [sessionSnapshot, hasCompared]);
   const activeFilters = [
     ...(options.ignoreWhitespace ? ['Whitespace'] : []),
     ...(options.ignoreCase ? ['Case'] : []),
@@ -498,9 +501,7 @@ export default function App() {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  useLayoutEffect(() => {
-    if (comparisonType === 'text') return retireWorker;
-  }, [comparisonType, retireWorker]);
+  useLayoutEffect(() => retireWorker, [retireWorker]);
 
   useEffect(() => {
     if (options.context !== 0) {
@@ -524,7 +525,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (comparisonType !== 'text' || !syntaxEnabled) {
+    if (!syntaxEnabled) {
       setTokenizer(null);
       return;
     }
@@ -536,14 +537,10 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [comparisonType, syntaxEnabled, syntaxLang, theme]);
+  }, [syntaxEnabled, syntaxLang, theme]);
   useLayoutEffect(() => {
     setPatch(null);
     setPatchUnavailableReason(null);
-    if (comparisonType !== 'text') {
-      setComputing(false);
-      return;
-    }
     if (!hasCompared) {
       setResult(null);
       setResultInput(null);
@@ -586,7 +583,6 @@ export default function App() {
       if (workerJobRef.current?.id === id) retireWorker();
     };
   }, [
-    comparisonType,
     comparisonInput,
     hasCompared,
     ensureWorker,
@@ -601,12 +597,10 @@ export default function App() {
   }, [comparisonInput]);
 
   useEffect(() => {
-    if (comparisonType !== 'text') return;
     const hasFiles = (e: DragEvent) =>
       Array.from(e.dataTransfer?.types ?? []).includes('Files');
     let dragCounter = 0;
     let active = true;
-    const dropRequestIds = { old: 0, new: 0 };
     const onDragEnter = (e: DragEvent) => {
       if (!hasFiles(e)) return;
       dragCounter++;
@@ -625,18 +619,13 @@ export default function App() {
       setGlobalDrag(false);
       const file = e.dataTransfer?.files?.[0];
       if (!file) return;
-      if (file.size > MAX_FILE_BYTES) {
-        showToast(`"${file.name}" is larger than the 10 MB limit.`);
-        return;
-      }
       const side = e.clientX < window.innerWidth / 2 ? 'old' : 'new';
-      const requestId = ++dropRequestIds[side];
+      const isCurrent = beginSourceRead(side);
       const before = currentWorkspace.current;
-      file
-        .text()
+      readTextSourceFile(file)
         .then((text) => {
           const now = currentWorkspace.current;
-          if (!active || dropRequestIds[side] !== requestId || before.hasCompared !== now.hasCompared) return;
+          if (!active || !isCurrent() || before.hasCompared !== now.hasCompared) return;
           const a = before.sessionSnapshot;
           const b = now.sessionSnapshot;
           const targetLeft = side === 'old';
@@ -656,8 +645,8 @@ export default function App() {
             setSourceReady((ready) => ({ ...ready, new: true }));
           }
         })
-        .catch(() => {
-          if (active && dropRequestIds[side] === requestId) showToast(`Could not read "${file.name}".`);
+        .catch((error: unknown) => {
+          if (active && isCurrent() && error instanceof Error) showToast(error.message);
         });
     };
     const resetDropOverlay = () => {
@@ -679,7 +668,7 @@ export default function App() {
       window.removeEventListener('drop', resetDropOverlay, true);
       window.removeEventListener('dragend', onDragLeave);
     };
-  }, [comparisonType, showToast]);
+  }, [beginSourceRead, showToast]);
 
   useEffect(() => {
     if (sharedWorkspace.current) return;
@@ -810,7 +799,7 @@ export default function App() {
   }, []);
 
   const allowReplace = useCallback(async (action: string) => {
-    if (replacementInFlight.current || comparisonType !== 'text') return false;
+    if (replacementInFlight.current) return false;
     replacementInFlight.current = true;
     try {
       const pending = flushAutosave();
@@ -824,7 +813,7 @@ export default function App() {
           });
       if (!confirmed) return false;
       const latest = currentWorkspace.current;
-      if (latest.comparisonType !== 'text' || latest.hasCompared !== hasCompared ||
+      if (latest.hasCompared !== hasCompared ||
         !equalSnapshots(latest.sessionSnapshot, sessionSnapshot)) {
         showToast('The workspace changed while preparing to switch. Your edits were kept.');
         return false;
@@ -833,7 +822,7 @@ export default function App() {
     } finally {
       replacementInFlight.current = false;
     }
-  }, [comparisonType, flushAutosave, hasCompared, sourceReady, saveStatus, sessionSnapshot, showToast]);
+  }, [flushAutosave, hasCompared, sourceReady, saveStatus, sessionSnapshot, showToast]);
 
   const currentAllowReplace = useRef(allowReplace);
   useLayoutEffect(() => { currentAllowReplace.current = allowReplace; }, [allowReplace]);
@@ -877,6 +866,7 @@ export default function App() {
     const previousWasShared = sharedWorkspace.current;
     newDraftAwaitingInput.current = previousWasShared;
     const clearRequestId = ++importRequestId.current;
+    invalidateSourceReads();
     const hadSources = sourceReady.old || sourceReady.new;
     const prevOld = oldText;
     const prevNew = newText;
@@ -914,8 +904,7 @@ export default function App() {
       setToast('Cleared');
       const undo = () => {
         const now = currentWorkspace.current;
-        if (clearRequestId !== importRequestId.current || now.comparisonType !== 'text' ||
-          now.sessionSnapshot.oldReady || now.sessionSnapshot.newReady || now.hasCompared) {
+        if (clearRequestId !== importRequestId.current || now.sessionSnapshot.oldReady || now.sessionSnapshot.newReady || now.hasCompared) {
           showToast('The workspace changed after clearing. Your current edits were kept.');
           return;
         }
@@ -943,6 +932,7 @@ export default function App() {
       toastTimerRef.current = id;
     }
   }, [
+    invalidateSourceReads,
     setOptions,
     oldText,
     newText,
@@ -983,6 +973,7 @@ export default function App() {
     if (!await allowReplace('Replace these sources with sample text?')) return;
     resetTextReview();
     finishSampleTransition();
+    invalidateSourceReads();
     importRequestId.current++;
     // Samples are also reachable from an existing result. Do not display or
     // let line actions use the previous result while the new worker runs.
@@ -1000,12 +991,13 @@ export default function App() {
     setExpandedIndices(new Set());
     setMergePast([]);
     setMergeFuture([]);
-  }, [allowReplace, finishSampleTransition, resetTextReview]);
+  }, [allowReplace, finishSampleTransition, invalidateSourceReads, resetTextReview]);
 
   const handleSelectPreset = useCallback(async (preset: SamplePreset) => {
     if (!await allowReplace(`Open the ${preset.label} sample?`)) return;
     resetTextReview();
     finishSampleTransition();
+    invalidateSourceReads();
     importRequestId.current++;
     setResult(null);
     setResultInput(null);
@@ -1021,9 +1013,10 @@ export default function App() {
     setExpandedIndices(new Set());
     setMergePast([]);
     setMergeFuture([]);
-  }, [allowReplace, finishSampleTransition, resetTextReview]);
+  }, [allowReplace, finishSampleTransition, invalidateSourceReads, resetTextReview]);
 
   const handleSwap = useCallback(() => {
+    invalidateSourceReads();
     setOldText(newText);
     setNewText(oldText);
     setFileNames((names) => ({ old: names.new, new: names.old }));
@@ -1031,7 +1024,7 @@ export default function App() {
     setExpandedIndices(new Set());
     setMergePast([]);
     setMergeFuture([]);
-  }, [oldText, newText]);
+  }, [invalidateSourceReads, oldText, newText]);
 
   const handleCopyPatch = useCallback(async () => {
     if (!freshResult || patch === null) return;
@@ -1070,6 +1063,7 @@ export default function App() {
 
   const restoreSession = useCallback(
     (session: ComparisonSession, entry?: SavedComparison, fromLink = false) => {
+      invalidateSourceReads();
       resetTextReview();
       const { original, changed } = session.sources;
       const preferences = session.preferences;
@@ -1116,6 +1110,7 @@ export default function App() {
       showToast(`Loaded session “${session.name}”`);
     },
     [
+      invalidateSourceReads,
       setLineNumbers,
       setOptions,
       setSyntaxEnabled,
@@ -1171,7 +1166,7 @@ export default function App() {
   const handleSaveLocal = async (name: string, autosave: boolean) => {
     const requested = {
       generation: importRequestId.current, snapshot: sessionSnapshot,
-      fromShare: sharedWorkspace.current, compared: hasCompared, type: comparisonType,
+      fromShare: sharedWorkspace.current, compared: hasCompared,
     };
     if (await flushAutosave() === false) throw new Error('Could not autosave the current comparison.');
     const session = createComparisonSession({ ...sessionSnapshot, viewMode, wrap, name });
@@ -1181,7 +1176,7 @@ export default function App() {
     const current = currentWorkspace.current;
     if (!sameSaveWorkspace(requested, {
       generation: importRequestId.current, snapshot: current.sessionSnapshot,
-      fromShare: sharedWorkspace.current, compared: current.hasCompared, type: current.comparisonType,
+      fromShare: sharedWorkspace.current, compared: current.hasCompared,
     })) return;
     if (requested.fromShare) {
       // A link is ephemeral until explicitly saved. Resume this saved copy
@@ -1327,7 +1322,7 @@ export default function App() {
   }, [freshResult, result, options, expandedIndices, fileNames, triggerDownload]);
 
   const handleExportExcel = useCallback(() => {
-    if (comparisonType !== 'text' || !freshResult || !result || result.aborted) return;
+    if (!freshResult || !result || result.aborted) return;
     try {
       const bytes = buildTextDiffXlsx({
         result, options, oldName: fileNames.old, newName: fileNames.new,
@@ -1337,13 +1332,13 @@ export default function App() {
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not export Excel report.');
     }
-  }, [comparisonType, freshResult, result, options, fileNames, triggerDownload, showToast]);
+  }, [freshResult, result, options, fileNames, triggerDownload, showToast]);
 
   useEffect(() => {
-    if (comparisonType !== 'text' || !freshResult || result !== aiSummaryTarget) {
+    if (!freshResult || result !== aiSummaryTarget) {
       setAiSummaryTarget(null);
     }
-  }, [aiSummaryTarget, comparisonType, freshResult, result]);
+  }, [aiSummaryTarget, freshResult, result]);
 
   const handleExpandGap = useCallback(
     (startRow: number, endRow: number) => {
@@ -1442,7 +1437,6 @@ export default function App() {
   useEffect(() => {
     const onBeforePrint = () => {
       if (
-        comparisonType !== 'text' ||
         !hasCompared ||
         !freshResult ||
         printReport
@@ -1463,7 +1457,7 @@ export default function App() {
       window.removeEventListener('beforeprint', onBeforePrint);
       window.removeEventListener('afterprint', onAfterPrint);
     };
-  }, [hasCompared, comparisonType, printReport, freshResult, viewMode]);
+  }, [hasCompared, printReport, freshResult, viewMode]);
 
   const noDifferences = freshResult && result.stats != null &&
     result.stats.added + result.stats.removed + result.stats.changed === 0;
@@ -1756,7 +1750,6 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (comparisonType !== 'text') return;
       // Ignore if user is currently typing in an input or textarea
       const target = e.target as HTMLElement;
       const inInput =
@@ -1855,7 +1848,6 @@ export default function App() {
     handleEditSources,
     handleUndoMerge,
     handleRedoMerge,
-    comparisonType,
     hasCompared,
     sourceReady,
     result,
@@ -1880,6 +1872,7 @@ export default function App() {
         title="Original text"
         accent="left"
         value={oldText}
+        beginWorkspaceRead={() => beginSourceRead('old')}
         onChange={setOldText}
         onError={showToast}
         fileName={fileNames.old}
@@ -1905,6 +1898,7 @@ export default function App() {
         title="Changed text"
         accent="right"
         value={newText}
+        beginWorkspaceRead={() => beginSourceRead('new')}
         onChange={setNewText}
         onError={showToast}
         fileName={fileNames.new}
@@ -1956,8 +1950,8 @@ export default function App() {
   );
 
   return (
-    <div className={`app${comparisonType === 'text' ? ' app--text' : ''}${printReport ? ' app--print-report' : ''}`}
-      style={comparisonType === 'text' ? diffAppearanceStyle(diffAppearance, theme) : undefined}>
+    <div className={`app app--text${printReport ? ' app--print-report' : ''}`}
+      style={diffAppearanceStyle(diffAppearance, theme)}>
       <a href="#main-content" className="skip-link">
         Skip to diff
       </a>
@@ -1967,52 +1961,19 @@ export default function App() {
           themeOverridden.current = true;
           setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
         }}
-        comparisonType={comparisonType}
-        onComparisonTypeChange={(nextType) => {
-          if (nextType === comparisonType) return;
-          importRequestId.current++;
-          setComparisonType(nextType);
-          setTextReviewOpen(false);
-          setAppearanceOpen(false);
-          setGlobalDrag(false);
-          setShortcutsOpen(false);
-          setSearchOpen(false);
-          setEditorOpen(false);
-          setSidebarOpen(false);
-          setAdvancedFiltersRequest(0);
-          setSavedOpen(false);
-          setSessionNameDialogOpen(false);
-          setOutgoingShare(null);
-          setPrintReport(null);
-        }}
-        onNewDiff={
-          comparisonType === 'text'
-            ? handleNewDiff
-            : () => setImageResetToken((token) => token + 1)
-        }
-        busy={comparisonType === 'text' ? computing : imageBusy}
-        onSelectPreset={
-          comparisonType === 'text' ? handleSelectPreset : undefined
-        }
-        onTrySample={comparisonType === 'text' ? handleLoadSample : undefined}
-        onOpenShortcuts={
-          comparisonType === 'text'
-            ? () => setShortcutsOpen(true)
-            : undefined
-        }
-        onImportSession={
-          comparisonType === 'text' ? handleImportSession : undefined
-        }
-        onShowSaved={comparisonType === 'text' ? () => setSavedOpen(true) : undefined}
+        onNewDiff={handleNewDiff}
+        busy={computing}
+        onSelectPreset={handleSelectPreset}
+        onTrySample={handleLoadSample}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+        onImportSession={handleImportSession}
+        onShowSaved={() => setSavedOpen(true)}
       />
 
-      <div
-        className="text-comparison-shell proof-desk"
-        hidden={comparisonType !== 'text'}
-      >
+      <div className="text-comparison-shell proof-desk">
       {!hasCompared ? (
         <main
-          id={comparisonType === 'text' ? 'main-content' : undefined}
+          id="main-content"
           className="main main--landing"
         >
           <section className="text-intro">
@@ -2033,7 +1994,7 @@ export default function App() {
         </main>
       ) : (
         <main
-          id={comparisonType === 'text' ? 'main-content' : undefined}
+          id="main-content"
           className="main main--workspace"
         >
           <h1 className="sr-only" tabIndex={-1} ref={workspaceHeading}>Text comparison</h1>
@@ -2171,31 +2132,13 @@ export default function App() {
       {!hasCompared && (
         <footer className="footer">
           <p>
-            DiffLens — an open source diff checker. Runs entirely in your browser;
-            no data is uploaded anywhere. Built with React, TypeScript and jsdiff.
-            <span style={{ margin: '0 8px', opacity: 0.5 }}>·</span>
-            <button
-              type="button"
-              className="btn btn--ghost btn--small"
-              style={{ padding: '2px 8px', fontSize: 12 }}
-              onClick={() => setShortcutsOpen(true)}
-            >
-              Shortcuts ?
-            </button>
+            Open source. Text comparisons run in your browser.
           </p>
         </footer>
       )}
       </div>
 
-      <ImageComparison
-        active={comparisonType === 'image'}
-        resetToken={imageResetToken}
-        onBusyChange={setImageBusy}
-        onError={showToast}
-      />
-
-      {comparisonType === 'text' &&
-        printReport &&
+      {printReport &&
         result && freshResult && (
         <PrintReport
           rows={printRows}
@@ -2210,7 +2153,7 @@ export default function App() {
         />
       )}
 
-      {comparisonType === 'text' && globalDrag && (
+      {globalDrag && (
         <div className="drop-overlay" aria-hidden="true">
           Drop to compare — left half fills Original, right half fills Changed
         </div>
@@ -2259,17 +2202,13 @@ export default function App() {
       )}
 
       <SessionNameModal
-        isOpen={
-          comparisonType === 'text' &&
-           hasCompared &&
-          sessionNameDialogOpen
-        }
+        isOpen={hasCompared && sessionNameDialogOpen}
         initialName={initialSessionName}
         onClose={closeSessionName}
         onSave={handleSaveSession}
       />
 
-      {comparisonType === 'text' && freshResult && result && result === aiSummaryTarget && (
+      {freshResult && result && result === aiSummaryTarget && (
         <AiSummaryDialog
           result={result}
           options={options}
@@ -2281,18 +2220,18 @@ export default function App() {
         />
       )}
       <TextReviewDialog
-        open={comparisonType === 'text' && hasCompared && textReviewOpen}
+        open={hasCompared && textReviewOpen}
         onClose={() => setTextReviewOpen(false)}
         oldText={oldText}
         newText={newText}
         workspaceKey={reviewWorkspaceKey}
-        result={comparisonType === 'text' && freshResult && result && !result.aborted ? result : null}
+        result={freshResult && result && !result.aborted ? result : null}
         selectedSection={currentSection}
         visibleRows={visibleRows}
         initialAnchor={textReviewAnchor}
         onNotesPresenceChange={setReviewNotesPresence}
       />
-      {comparisonType === 'text' && appearanceOpen && (
+      {appearanceOpen && (
         <DiffAppearanceDialog
           appearance={diffAppearance}
           theme={theme}
@@ -2304,7 +2243,7 @@ export default function App() {
           onClose={() => setAppearanceOpen(false)}
         />
       )}
-      {comparisonType === 'text' && outgoingShare && (
+      {outgoingShare && (
         <TextDialog labelId="share-text-title" descriptionId="share-text-description"
           className="text-confirm modal-card" onClose={() => setOutgoingShare(null)}>
           <header className="modal-header">
@@ -2332,7 +2271,7 @@ export default function App() {
         </TextDialog>
       )}
 
-      {comparisonType === 'text' && incomingShare && !replaceRequest && !outgoingShare &&
+      {incomingShare && !replaceRequest && !outgoingShare &&
         !sessionNameDialogOpen && !savedOpen && !shortcutsOpen && !textReviewOpen &&
         !aiSummaryTarget && !appearanceOpen && !(sidebarOpen && railInDialog) && (
         <TextDialog labelId="receive-share-title" descriptionId="receive-share-description"
@@ -2360,7 +2299,7 @@ export default function App() {
         </TextDialog>
       )}
 
-      {comparisonType === 'text' && savedOpen && (
+      {savedOpen && (
         <SavedComparisonsDialog
           entries={[...savedEntries].sort((a, b) => b.savedAt.localeCompare(a.savedAt))}
           loadError={savedLoadError}
@@ -2414,7 +2353,7 @@ export default function App() {
       )}
 
       <KeyboardShortcutsModal
-        isOpen={comparisonType === 'text' && shortcutsOpen}
+        isOpen={shortcutsOpen}
         onClose={() => setShortcutsOpen(false)}
       />
     </div>

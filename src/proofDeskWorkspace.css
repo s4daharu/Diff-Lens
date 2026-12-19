@@ -1,4 +1,4 @@
-/* Desktop-first text layout. Keep report printing and the image app isolated. */
+/* Desktop-first text layout. Keep report printing isolated. */
 @media screen {
   .app--text .proof-desk .main--landing {
     width: min(100%, 1440px);

@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-DiffLens is a privacy-first, client-side comparison app. User content should stay in the browser by default; new features should preserve that property unless a future roadmap explicitly says otherwise.
+DiffLens compares text in the browser. The [Proof Desk workspace](docs/proof-desk.md) supports prose, code, and logs; all input stays local unless the user chooses to share it. Non-text comparison modes are outside the product scope.
 
 ## Completed
 
@@ -21,13 +21,11 @@ DiffLens is a privacy-first, client-side comparison app. User content should sta
 Reviewed on 2026-11-12 against:
 - https://www.diffchecker.com/
 - https://www.diffchecker.com/pricing/
-- https://www.diffchecker.com/image-compare/
 - https://www.diffchecker.com/desktop/
 
 DiffLens already covers much of Diffchecker's core text workflow, including Smart precision, custom ignore rules, live editing, section merge with undo, and local PDF reporting.
 
-The next major comparison type is structured spreadsheet comparison. Image alignment,
-region previews, and flicker mode are follow-up improvements to the existing image workspace.
+The [text workflow audit](docs/text-comparison-parity.md) covers editing, review, and export. PDF and Excel reports are outputs of a text comparison, not separate input modes.
 
 Cloud sharing, collaborative inline comments, accounts, and cloud AI summaries are intentionally not near-term priorities. The on-device comparison library provides reopen and optional autosave without a backend.
 
@@ -103,35 +101,8 @@ Acceptance:
 - A comparison can be saved as a clean PDF through the browser without sending data anywhere.
 - Long diffs paginate without clipped lines or overlapping headers.
 
-### Milestone 5 — Image comparison v1 ✅
-
-Goal: expand DiffLens beyond text while keeping all image processing local.
-
-Scope for v1:
-- [x] Add an explicit comparison-type selector: Text / Image.
-- [x] Load PNG, JPEG, and WebP locally with `createImageBitmap`/Canvas.
-- [x] Provide synchronized side-by-side, slider, fade, subtract, and highlight modes.
-- [x] Add synchronized zoom/pan for side-by-side viewing.
-- [x] Add configurable pixel-difference threshold and ignore-alpha option.
-- [x] Group changed pixels into bounded regions and expose a navigable change list.
-- [x] Compare basic metadata: dimensions, format, and file size.
-- [x] Export the visual comparison/highlight result as PNG.
-- [x] Keep large-image processing off the main thread where practical using OffscreenCanvas/worker support with graceful fallback. Pixel comparison runs in a dedicated worker when supported, with a local Canvas fallback.
-- [x] Add browser tests with generated fixtures; do not depend on external image services.
-
-Deferred from image v1:
-- OCR/text-inside-image comparison.
-- EXIF parsing beyond basic browser-available metadata.
-- Automatic rotation/scale/perspective alignment.
-- PDF-page rendering.
-
-Acceptance:
-- Two screenshots can be compared entirely offline with slider/fade/subtract/highlight views and a navigable region list.
-- A visual diff can be exported as PNG.
-
 ### Text workspace follow-up ✅
 
-- [x] Show only the active text or image workspace, including after switching modes.
 - [x] Keep both text inputs editable until **Compare** is pressed; keep live
   updates in a nonmodal, docked editor afterward.
 - [x] Surface change navigation and bidirectional merge arrows in the result.
@@ -149,35 +120,8 @@ Acceptance:
 - [x] Add an automatic or manual syntax language selector, including ABAP and
   Plain text, and persist overrides in saved and exported comparisons.
 
-### Milestone 6 — Structured spreadsheet comparison
-
-Goal: compare tabular data semantically instead of as raw lines.
-
-Phase A:
-- [ ] Add CSV and TSV parsing with delimiter detection and quoted-cell handling.
-- [ ] Align rows so a single inserted row does not make every following row look changed.
-- [ ] Show cell-level additions/removals/modifications in a virtualized grid.
-- [ ] Add row/column navigation plus hide-unchanged rows and columns.
-- [ ] Reuse case/whitespace ignore options and add optional date normalization.
-
-Phase B:
-- [ ] Add XLSX import with a browser-safe library after bundle/security review.
-- [ ] Compare sheet names, formulas, and values separately.
-- [ ] Add sheet selector and formula-change indicators.
-- [ ] Export structured results as CSV/XLSX only after the core compare UI is stable.
-
-Acceptance:
-- Inserting one CSV row near the top does not mark all remaining rows as modified.
-- Large tables remain virtualized and keyboard navigable.
-
 ## Exploratory / later
 
-These are feasible but significantly larger than the milestones above and should start with design/technical spikes before implementation.
-
-- [ ] Browser folder comparison using the File System Access API where supported, with recursive tree diff and a fallback multi-file picker.
-- [ ] PDF text extraction and page rendering entirely client-side.
-- [ ] DOCX/PPTX comparison after evaluating browser parsing fidelity, formatting preservation, and bundle cost.
-- [ ] OCR only if a local/browser OCR engine can meet performance and download-size targets.
 - [ ] Local comparison profiles/presets for teams without adding accounts or cloud storage.
 
 ## Intentionally deferred

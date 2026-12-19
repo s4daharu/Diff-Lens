@@ -95,318 +95,47 @@ const setViewOption = async (name, enabled) => {
   await page.keyboard.press('Escape');
 };
 
-const makeImageFixture = async (
-  variant,
-  mimeType = 'image/png',
-  width = 96,
-  height = 72,
-) => {
-  const bytes = await page.evaluate(
-    async ({ variant, mimeType, width, height }) => {
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, width, height);
-
-      ctx.fillStyle = variant === 'changed' ? '#dc2626' : '#2563eb';
-      ctx.fillRect(8, 8, 24, 18);
-
-      ctx.save();
-      ctx.globalCompositeOperation = 'copy';
-      ctx.fillStyle =
-        variant === 'changed'
-          ? 'rgba(0, 255, 0, 0.85)'
-          : 'rgba(0, 255, 0, 0.35)';
-      ctx.fillRect(44, 8, 14, 14);
-      ctx.restore();
-      if (variant === 'changed') {
-        ctx.fillStyle = '#7c3aed';
-        ctx.fillRect(66, 46, 16, 12);
-      }
-
-      const blob = await new Promise((resolve, reject) => {
-        canvas.toBlob(
-          (value) =>
-            value ? resolve(value) : reject(new Error('fixture encode failed')),
-          mimeType,
-          mimeType === 'image/jpeg' ? 0.96 : undefined,
-        );
-      });
-      return Array.from(new Uint8Array(await blob.arrayBuffer()));
-    },
-    { variant, mimeType, width, height },
-  );
-  return Buffer.from(bytes);
-};
-
 check('no console/page errors on load', errors.length === 0, errors.join(' | '));
+check('there is one text landing with both source editors',
+  await page.getByRole('main').count() === 1 &&
+  await page.getByRole('heading', { name: 'Compare text', exact: true }).isVisible() &&
+  await page.getByRole('textbox', { name: 'Original text', exact: true }).isVisible() &&
+  await page.getByRole('textbox', { name: 'Changed text', exact: true }).isVisible());
 
-check('text landing visible initially', await page.getByRole('heading', { name: 'Compare text' }).isVisible());
-check('Image is not rendered below Text', !(await page.locator('.image-compare').isVisible()));
+const isTextOnly = async () =>
+  await page.getByRole('group', { name: 'Comparison type', includeHidden: true }).count() === 0 &&
+  await page.getByRole('button', { name: /^Images?$/i, includeHidden: true }).count() === 0 &&
+  await page.getByRole('tab', { name: /^Images?$/i, includeHidden: true }).count() === 0 &&
+  await page.locator('.image-compare').count() === 0;
+const header = page.getByRole('banner');
+check('the text-only header has session actions and no comparison mode selector',
+  await isTextOnly() &&
+  await header.getByRole('button', { name: 'New diff', exact: true }).isVisible() &&
+  await header.getByRole('button', { name: 'Saved comparisons', exact: true }).isVisible() &&
+  await header.getByRole('button', { name: 'Open comparison session', exact: true }).isVisible());
 
-const textModeButton = page.getByRole('button', { name: 'Text', exact: true });
-const selectedModeColor = await textModeButton.evaluate(el => getComputedStyle(el).color);
-await textModeButton.hover();
-check('the selected mode retains its label color on hover', await textModeButton.evaluate(async el => {
-  await Promise.all(el.getAnimations().map(animation => animation.finished));
-  return getComputedStyle(el).color;
-}) === selectedModeColor);
-
-// Landing mode shows the input panels directly
-const landingPanels = await page.locator('.input-panel--left textarea').count();
-check('landing mode shows input panels', landingPanels === 1);
-
-// Image comparison v1 uses generated fixtures only; no external image service.
-await page.getByRole('button', { name: 'Image', exact: true }).click();
-await page.waitForSelector('.image-compare:not([hidden])');
-check('only Image workspace is visible', await page.getByRole('main').count() === 1
-  && !(await page.locator('.main--landing').isVisible()));
-check(
-  'comparison type selector switches to Image',
-  (await page.getByRole('button', { name: 'Image', exact: true }).getAttribute(
-    'aria-pressed',
-  )) === 'true',
-);
-check(
-  'image mode hides text-only session controls',
-  (await page.getByRole('button', { name: 'Open comparison session' }).count()) ===
-    0,
-);
-
-const originalImagePicker = page.locator('.image-source-picker--original');
-const pickerBackground = await originalImagePicker.evaluate(el => getComputedStyle(el).backgroundColor);
-await originalImagePicker.hover();
-const hoveredPickerBackground = await originalImagePicker.evaluate(async el => {
-  await Promise.all(el.getAnimations().map(animation => animation.finished));
-  return getComputedStyle(el).backgroundColor;
-});
-check('the image picker shows hover feedback', hoveredPickerBackground !== pickerBackground);
-await originalImagePicker.dispatchEvent('dragenter');
-await originalImagePicker.and(page.locator('.image-source-picker--drag')).waitFor();
-const draggedPickerStyle = await originalImagePicker.evaluate(async el => {
-  await Promise.all(el.getAnimations().map(animation => animation.finished));
-  const style = getComputedStyle(el);
-  return { background: style.backgroundColor, border: style.borderTopStyle };
-});
-check('the image picker shows a distinct drop target while dragging',
-  draggedPickerStyle.background !== hoveredPickerBackground && draggedPickerStyle.border === 'solid');
-await originalImagePicker.dispatchEvent('dragleave');
-
-const originalPng = await makeImageFixture('original');
-const changedPng = await makeImageFixture('changed');
-const originalImageChooserPromise = page.waitForEvent('filechooser');
-await page.getByRole('button', { name: 'Open Original image' }).click();
-const originalImageChooser = await originalImageChooserPromise;
-await originalImageChooser.setFiles({
-  name: 'original.png',
-  mimeType: 'image/png',
-  buffer: originalPng,
-});
-const changedImageChooserPromise = page.waitForEvent('filechooser');
-await page.getByRole('button', { name: 'Open Changed image' }).click();
-const changedImageChooser = await changedImageChooserPromise;
-await changedImageChooser.setFiles({
-  name: 'changed.png',
-  mimeType: 'image/png',
-  buffer: changedPng,
-});
-await page.waitForSelector('.image-compare[data-image-processing="worker"]', {
-  timeout: 10000,
-});
-await page.waitForSelector('.image-viewer__busy', {
-  state: 'detached',
-  timeout: 10000,
-});
-check(
-  'image comparison runs in background worker when supported',
-  (await page.locator('.image-compare').getAttribute('data-image-processing')) ===
-    'worker',
-);
-check(
-  'image metadata includes dimensions and format',
-  (await page.locator('.image-source-chip__text').allTextContents())
-    .join('|')
-    .includes('96×72 · PNG'),
-);
-const initialChangedPixels = Number(
-  (await page.locator('.image-diff-stats dd').first().textContent())?.replace(
-    /,/g,
-    '',
-  ),
-);
-check(
-  'image diff finds changed pixels and multiple regions',
-  initialChangedPixels > 0 &&
-    (await page.locator('.image-region-item').count()) >= 2,
-  `pixels=${initialChangedPixels}`,
-);
-
-await page.getByRole('tab', { name: 'Slider' }).click();
-check(
-  'slider mode exposes split control',
-  (await page.getByLabel('Comparison slider position').count()) === 1,
-);
-await page.getByRole('tab', { name: 'Fade' }).click();
-check(
-  'fade mode exposes opacity control',
-  (await page.getByLabel('Changed image opacity').count()) === 1,
-);
-await page.getByRole('tab', { name: 'Subtract' }).click();
-check(
-  'subtract mode uses difference stage',
-  (await page.locator('.image-stage--subtract').count()) === 1,
-);
-await page.getByRole('tab', { name: 'Highlight' }).click();
-check(
-  'highlight mode renders changed-region overlays',
-  (await page.locator('.image-region-box').count()) >= 2,
-);
-await page.getByRole('tab', { name: 'Side by side' }).click();
-
-await page.getByRole('button', { name: 'Zoom in images' }).click();
-const transformsAfterZoom = await page
-  .locator('.image-stage__content')
-  .evaluateAll((nodes) => nodes.map((node) => node.dataset.transform));
-check(
-  'side-by-side zoom stays synchronized',
-  transformsAfterZoom.length === 2 &&
-    transformsAfterZoom[0] === transformsAfterZoom[1] &&
-    transformsAfterZoom[0]?.includes('scale(1.25)'),
-  transformsAfterZoom.join('|'),
-);
-const firstStage = page.locator('.image-stage').first();
-const firstStageBox = await firstStage.boundingBox();
-if (firstStageBox) {
-  await page.mouse.move(
-    firstStageBox.x + firstStageBox.width / 2,
-    firstStageBox.y + firstStageBox.height / 2,
-  );
-  await page.mouse.down();
-  await page.mouse.move(
-    firstStageBox.x + firstStageBox.width / 2 + 24,
-    firstStageBox.y + firstStageBox.height / 2 + 18,
-  );
-  await page.mouse.up();
-}
-const transformsAfterPan = await page
-  .locator('.image-stage__content')
-  .evaluateAll((nodes) => nodes.map((node) => node.dataset.transform));
-check(
-  'side-by-side pan stays synchronized',
-  transformsAfterPan.length === 2 &&
-    transformsAfterPan[0] === transformsAfterPan[1] &&
-    transformsAfterPan[0] !== transformsAfterZoom[0],
-  transformsAfterPan.join('|'),
-);
-
-await page.getByRole('button', { name: 'Next changed region' }).click();
-check(
-  'changed-region navigation selects a region',
-  (await page.locator('.image-region-item--active').count()) === 1 &&
-    (await page.locator('.image-region-box--active').count()) >= 1,
-);
-
-const thresholdInput = page.getByLabel('Pixel difference threshold');
-await thresholdInput.fill('255');
-await page.waitForTimeout(350);
-check(
-  'maximum pixel threshold can suppress same-size differences',
-  Number(
-    (await page.locator('.image-diff-stats dd').first().textContent())?.replace(
-      /,/g,
-      '',
-    ),
-  ) === 0,
-);
-await thresholdInput.fill('0');
-await page.waitForTimeout(350);
-const alphaSensitivePixels = Number(
-  (await page.locator('.image-diff-stats dd').first().textContent())?.replace(
-    /,/g,
-    '',
-  ),
-);
-await page.getByLabel('Ignore alpha').check();
-await page.waitForTimeout(350);
-const alphaIgnoredPixels = Number(
-  (await page.locator('.image-diff-stats dd').first().textContent())?.replace(
-    /,/g,
-    '',
-  ),
-);
-check(
-  'ignore-alpha reduces alpha-only differences',
-  alphaIgnoredPixels < alphaSensitivePixels,
-  `${alphaSensitivePixels} → ${alphaIgnoredPixels}`,
-);
-
-const visualDownloadPromise = page.waitForEvent('download');
-await page.getByRole('button', { name: 'Export highlight as PNG' }).click();
-const visualDownload = await visualDownloadPromise;
-const visualPath = await visualDownload.path();
-const visualBytes = readFileSync(visualPath);
-check(
-  'visual diff exports a PNG',
-  visualDownload.suggestedFilename() === 'changed-visual-diff.png' &&
-    visualBytes.subarray(0, 8).equals(
-      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    ),
-  visualDownload.suggestedFilename(),
-);
-
-const changedWebp = await makeImageFixture('changed', 'image/webp');
-const replaceChangedPromise = page.waitForEvent('filechooser');
-await page.getByRole('button', { name: 'Replace Changed image' }).click();
-const replaceChanged = await replaceChangedPromise;
-await replaceChanged.setFiles({
-  name: 'changed.webp',
-  mimeType: 'image/webp',
-  buffer: changedWebp,
-});
-await page.waitForTimeout(350);
-check(
-  'WebP image replacement is supported',
-  (await page.locator('.image-source-chip__text').allTextContents())
-    .join('|')
-    .includes('WebP'),
-);
-
-const originalJpeg = await makeImageFixture('original', 'image/jpeg');
-const replaceOriginalPromise = page.waitForEvent('filechooser');
-await page.getByRole('button', { name: 'Replace Original image' }).click();
-const replaceOriginal = await replaceOriginalPromise;
-await replaceOriginal.setFiles({
-  name: 'original.jpg',
-  mimeType: 'image/jpeg',
-  buffer: originalJpeg,
-});
-await page.waitForTimeout(350);
-check(
-  'JPEG image replacement is supported',
-  (await page.locator('.image-source-chip__text').allTextContents())
-    .join('|')
-    .includes('JPEG'),
-);
-
-await page.getByRole('button', { name: 'Text', exact: true }).click();
-check('switching back to Text restores text landing', await page.locator('.main--landing').isVisible());
-check('switching to Text hides the ready Image workspace', !(await page.locator('.image-compare--ready').isVisible())
-  && await page.getByRole('main').count() === 1);
-await page.getByRole('button', { name: 'Image', exact: true }).click();
-check(
-  'image comparison state survives Text/Image mode switching',
-  await page.locator('.image-compare--ready').isVisible(),
-);
-await page.getByRole('button', { name: 'New diff' }).click();
-await page.waitForTimeout(100);
-check(
-  'New diff clears the active image comparison',
-  (await page.locator('.image-source-picker').count()) === 2 &&
-    (await page.locator('.image-compare--ready').count()) === 0,
-);
-await page.getByRole('button', { name: 'Text', exact: true }).click();
+const picker = (side) => page.locator(`.input-panel--${side} input[type=file]`);
+const waitForImageRefusal = (name) =>
+  page.locator('.toast').filter({ hasText: `Use a text file instead of "${name}".` }).waitFor();
+const dropFile = async (target, name, type, body, side) => {
+  const before = page.url();
+  const prevented = await target.evaluate((node, { name, type, body, side }) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([typeof body === 'string' ? body : Uint8Array.from(body)], name, { type }));
+    const options = { bubbles: true, cancelable: true, dataTransfer: transfer,
+      clientX: side === 'left' ? 8 : innerWidth - 8 };
+    const over = new DragEvent('dragover', options);
+    const drop = new DragEvent('drop', options);
+    node.dispatchEvent(over);
+    node.dispatchEvent(drop);
+    // Synthetic drops alone do not navigate; verify the handlers actually
+    // cancel the browser's native file-drop action on both paths.
+    return over.defaultPrevented && drop.defaultPrevented;
+  }, { name, type, body, side });
+  await waitForImageRefusal(name);
+  check(`rejecting ${name} cancels the default file drop without navigating`,
+    prevented && page.url() === before);
+};
 
 // Loading only one source must keep the user in the source-entry workspace.
 const leftChooserPromise = page.waitForEvent('filechooser');
@@ -423,6 +152,16 @@ check('one uploaded source does not open viewer', (await page.locator('.diff-vie
 const compareButton = page.getByRole('button', { name: 'Compare', exact: true });
 check('Compare is disabled with only one source', await compareButton.isDisabled());
 
+// MIME is enough to reject an image even when both its contents and suffix look like text.
+await picker('right').setInputFiles({
+  name: 'photo-as-notes.txt', mimeType: 'image/jpeg', buffer: Buffer.from('not a revised source'),
+});
+await waitForImageRefusal('photo-as-notes.txt');
+check('an image picker refusal leaves a missing source unready',
+  await compareButton.isDisabled() &&
+  await page.getByRole('textbox', { name: 'Changed text', exact: true }).inputValue() === '' &&
+  await page.locator('.input-panel--right .file-badge-name').count() === 0);
+
 const rightChooserPromise = page.waitForEvent('filechooser');
 await page.locator('.input-panel--right').getByRole('button', { name: 'Open file' }).click();
 const rightChooser = await rightChooserPromise;
@@ -435,9 +174,38 @@ await page.waitForFunction(() => ![...document.querySelectorAll('button')]
   .find((button) => button.textContent === 'Compare')?.disabled);
 check('both uploads stay on the landing until Compare is pressed',
   await page.locator('.main--landing').isVisible() && (await page.locator('.diff-view').count()) === 0);
+
+// The picker and both drop paths use the same policy. Text-encoded SVG is
+// deliberately included: it can be read as text, but it is an image file.
+const svgSource = '<svg xmlns="http://www.w3.org/2000/svg"><title>not a source</title></svg>';
+await picker('left').setInputFiles({
+  name: 'diagram.SVG', mimeType: 'text/plain', buffer: Buffer.from(svgSource),
+});
+await waitForImageRefusal('diagram.SVG');
+await dropFile(page.locator('.input-panel--right textarea'),
+  'vector-as-code.xml', 'image/svg+xml', svgSource, 'right');
+await dropFile(page.locator('body'), 'preview.WEBP', '', 'not the original', 'left');
+check('refused images preserve the text, names and readiness of both source panels',
+  await page.getByRole('textbox', { name: 'Original text', exact: true }).inputValue() === 'left source\n' &&
+  await page.getByRole('textbox', { name: 'Changed text', exact: true }).inputValue() === 'right source\n' &&
+  (await page.locator('.input-panel--left .file-badge-name').textContent()) === 'only-left.txt' &&
+  (await page.locator('.input-panel--right .file-badge-name').textContent()) === 'right.txt' &&
+  await compareButton.isEnabled());
 await compareButton.click();
 await page.waitForSelector('.diff-view--side', { timeout: 5000 });
 check('viewer opens after explicit Compare', true);
+// The finished comparison also handles a page-wide drop when neither source
+// panel is mounted. This 1×1 PNG has no extension or declared image MIME.
+const pngBytes = [...Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jO3sAAAAASUVORK5CYII=',
+  'base64',
+)];
+await dropFile(page.locator('body'), 'opaque-file', 'application/octet-stream', pngBytes, 'right');
+check('rejecting an unlabelled PNG leaves the compared text and filenames intact',
+  await isTextOnly() &&
+  (await page.locator('.source-chip__name').allTextContents()).join('|') === 'only-left.txt|right.txt' &&
+  (await page.locator('.diff-view').textContent()).includes('left source') &&
+  (await page.locator('.diff-view').textContent()).includes('right source'));
 await startNewTextDiff();
 await page.waitForSelector('.main--landing');
 
@@ -1690,6 +1458,41 @@ await rawTextPage.evaluate(() => {
 await rawTextPage.locator('.diff-view .cell__text').filter({ hasText: 'Newer text input' }).waitFor();
 check('a delayed source load cannot overwrite newer typing',
   (await rawChanged.inputValue()) === 'Newer text input');
+// The same source can receive a window drop and a panel file choice.
+await rawTextPage.evaluate(() => {
+  const readText = File.prototype.text;
+  File.prototype.text = async function () {
+    if (this.name.startsWith('pending-')) {
+      return new Promise(resolve => {
+        const text = this.name === 'pending-window.txt' ? 'Window source' : 'Later panel source';
+        (window.__pendingSourceReads ??= {})[this.name] = () => resolve(text);
+      });
+    }
+    return readText.call(this);
+  };
+  window.__dropOlderSource = name => {
+    const data = new DataTransfer();
+    data.items.add(new File(['Window source'], name, { type: 'text/plain' }));
+    window.dispatchEvent(new DragEvent('drop', {
+      dataTransfer: data, clientX: innerWidth - 20, cancelable: true,
+    }));
+  };
+});
+await rawTextPage.evaluate(() => window.__dropOlderSource('pending-window.txt'));
+await rawTextPage.waitForFunction(() => !!window.__pendingSourceReads?.['pending-window.txt']);
+await rawTextPage.locator('.source-editor .input-panel--right input[type=file]').setInputFiles({
+  name: 'pending-panel.txt', mimeType: 'text/plain', buffer: Buffer.from('Later panel source'),
+});
+await rawTextPage.waitForFunction(() => !!window.__pendingSourceReads?.['pending-panel.txt']);
+await rawTextPage.evaluate(async () => {
+  window.__pendingSourceReads['pending-window.txt']();
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+});
+await rawTextPage.evaluate(() => window.__pendingSourceReads['pending-panel.txt']());
+await rawTextPage.waitForFunction(() => document.querySelector('.input-panel--right textarea')?.value !== 'Newer text input');
+check('a later panel choice owns its side across pending window drops',
+  (await rawChanged.inputValue()) === 'Later panel source');
+
 await rawTextPage.close();
 
 const abapPage = await browser.newPage();

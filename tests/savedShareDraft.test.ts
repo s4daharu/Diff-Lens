@@ -22,13 +22,12 @@ test('promoting a shared comparison restores the same options, controls and save
     compared:true,savedId:'saved-1',savedRevision:session.savedAt,sessionName:null,syntaxLanguage:'python',
   });
 });
-test('save completion cannot adopt a replacement, intervening edit, or switched mode', () => {
+test('save completion cannot adopt a replacement or intervening edit', () => {
   const snapshot = {oldText:'a',newText:'b'};
-  const initial = {generation:4,snapshot,fromShare:true,compared:true,type:'text' as const};
+  const initial = {generation:4,snapshot,fromShare:true,compared:true};
   assert.equal(sameSaveWorkspace(initial,{...initial}),true);
   assert.equal(sameSaveWorkspace(initial,{...initial,generation:5}),false);
   assert.equal(sameSaveWorkspace(initial,{...initial,snapshot:{...snapshot}}),false);
-  assert.equal(sameSaveWorkspace(initial,{...initial,type:'image'}),false);
   assert.equal(sameSaveWorkspace(initial,{...initial,fromShare:false}),false);
   assert.equal(sameSaveWorkspace(initial,{...initial,compared:false}),false);
 });

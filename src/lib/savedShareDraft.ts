@@ -1,21 +1,18 @@
 import type { ComparisonSession } from './session';
 import type { SavedComparison } from './savedComparisons';
 import { save, storageKeys } from './storage';
-import type { ComparisonType } from './types';
 
 interface SaveWorkspace {
   generation: number;
   snapshot: object;
   fromShare: boolean;
   compared: boolean;
-  type: ComparisonType;
 }
 
 /** An explicit save may finish in the library but must not adopt a changed workspace. */
 export function sameSaveWorkspace(started: SaveWorkspace, current: SaveWorkspace): boolean {
   return started.generation === current.generation && started.snapshot === current.snapshot &&
-    started.fromShare === current.fromShare && started.compared === current.compared &&
-    started.type === 'text' && current.type === 'text';
+    started.fromShare === current.fromShare && started.compared === current.compared;
 }
 
 /** Called only after a successful, explicit save of the still-current temporary share. */

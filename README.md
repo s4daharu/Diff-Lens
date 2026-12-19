@@ -1,12 +1,13 @@
 # DiffLens
 
-DiffLens is a browser-based diff checker for comparing text, code, and images.
-Review edits side by side, merge text changes, or export a patch or report.
+DiffLens is a browser-based text diff checker. Compare two versions of prose,
+source code, or logs side by side, merge changes, and export a patch or report.
 
 [Open DiffLens](https://s4daharu.github.io/Diff-Lens/)
 
-Paste two text snippets or drop in files, then select **Compare**. For visual
-changes, switch to **Image** and choose two PNG, JPEG, or WebP files.
+Paste your two versions into **Original text** and **Changed text**, or drop a
+text file into each editor. Then select **Compare**. To explore without your
+own files, open **Samples**.
 
 Comparisons run in your browser; DiffLens does not upload your inputs. Draft
 text and preferences stay in local browser storage, and saved comparisons live
@@ -17,12 +18,11 @@ with diff computation off the main thread where supported.
 
 ## Features
 
-- Workspace layout: diff canvas fills the viewport, with a summary sidebar
-  (stats, change outline, options) and a compact toolbar
+- [Proof Desk](docs/proof-desk.md): the desktop workspace opens with two source
+  editors. The comparison uses the full width until you open **Details** for
+  the change outline, stats, and options.
 - Side-by-side and Unified text diff views. Narrow screens default to wrapped
   Unified unless you choose a different view or wrapping preference.
-- Local image comparison for PNG/JPEG/WebP with side-by-side, slider, fade,
-  subtract, and highlight modes (up to 25 MB per file and 16 megapixels per comparison canvas)
 - Intra-line highlighting at character, word, or Smart automatic granularity
 - Syntax highlighting for 27 languages, including ABAP, C/C++, Go, Java,
   JavaScript, Python, Rust, SQL, TypeScript, XML, and YAML.
@@ -37,8 +37,8 @@ with diff computation off the main thread where supported.
 - Per-section Changed ↔ Original merge arrows in the result, with source-range-safe
   edits and bounded undo/redo history
 - Difference minimap gutter with pointer and keyboard navigation
-- Image pixel threshold/ignore-alpha controls, bounded changed-region navigation, synchronized zoom/pan, and highlight PNG export
-- Paste text, open files (up to 10 MB), or drag & drop
+- Paste text, open a local text file, or drag and drop it. The file limit is
+  [10 MiB per source](docs/large-text-benchmark.md).
 - Separate **Filters** and **View** settings. Active filters are shown above the
   result, and filtered matches are distinguished from identical texts.
 - Ignore case, whitespace, line endings, quote style, or dash style, plus
@@ -113,9 +113,6 @@ pairs removed/added lines into "modified" rows, and produces char- or
 word-level spans for those pairs. With ignore filters active, the unified
 patch uses the raw comparison so the exported patch remains replayable.
 `src/diffWorker.ts` keeps heavy text computation off the main thread.
-Image comparison uses `src/imageDiffWorker.ts` with `createImageBitmap` and
-`OffscreenCanvas` where available, plus a browser Canvas fallback. Image
-files and generated visual diffs remain local to the browser.
 
 ## License
 

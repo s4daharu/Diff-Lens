@@ -13,7 +13,7 @@ import type { TextTransform } from '../lib/types';
 import { applyEditorText, normalizeEditorText } from '../lib/textEditing';
 import { ToolbarMenu } from './ToolbarMenu';
 
-export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+import { readTextSourceFile } from '../lib/textSourceFile';
 
 const textTools = [
   ['format-json', 'Format / Prettify JSON'],
@@ -29,6 +29,7 @@ interface InputPanelProps {
   accent: 'left' | 'right';
   value: string;
   onChange: (value: string) => void;
+  beginWorkspaceRead?: () => () => boolean;
   onError: (message: string) => void;
   onFileInfo?: (fileName: string | null) => void;
   fileName?: string | null;
@@ -41,6 +42,7 @@ export function InputPanel({
   accent,
   value,
   onChange,
+  beginWorkspaceRead,
   onError,
   onFileInfo,
   fileName,
@@ -69,21 +71,23 @@ export function InputPanel({
     return () => document.removeEventListener('pointerdown', onClick);
   }, [toolsOpen]);
 
+  const beginRead = () => {
+    const ticket = ++sourceReadId.current;
+    const isWorkspaceCurrent = beginWorkspaceRead?.();
+    return () => sourceReadId.current === ticket && (isWorkspaceCurrent?.() ?? true);
+  };
+
   const handleFile = async (file: File | undefined | null) => {
     if (!file) return;
-    const requestId = ++sourceReadId.current;
-    if (file.size > MAX_FILE_BYTES) {
-      onError(`"${file.name}" is larger than the 10 MB limit.`);
-      return;
-    }
+    const isCurrent = beginRead();
     try {
-      const text = await file.text();
-      if (requestId !== sourceReadId.current) return;
+      const text = await readTextSourceFile(file);
+      if (!isCurrent()) return;
       onChange(text);
       onFileInfo?.(file.name);
       onReadyChange?.(true);
-    } catch {
-      if (requestId === sourceReadId.current) onError(`Could not read "${file.name}".`);
+    } catch (error) {
+      if (isCurrent() && error instanceof Error) onError(error.message);
     }
   };
 
@@ -112,17 +116,17 @@ export function InputPanel({
   };
 
   const handlePaste = async () => {
-    const requestId = ++sourceReadId.current;
+    const isCurrent = beginRead();
     try {
       const text = await navigator.clipboard.readText();
-      if (requestId !== sourceReadId.current) return;
+      if (!isCurrent()) return;
       if (text) {
         onChange(text);
         onFileInfo?.(null);
         onReadyChange?.(true);
       }
     } catch {
-      if (requestId === sourceReadId.current) onError('Clipboard access denied. Please paste directly into the box.');
+      if (isCurrent()) onError('Clipboard access denied. Please paste directly into the box.');
     }
   };
 
@@ -131,6 +135,7 @@ export function InputPanel({
     if (!res.success) {
       onError(res.error ?? 'Transformation failed');
     } else {
+      beginRead();
       onChange(applyEditorText(value, normalizeEditorText(res.result)));
       close();
     }
@@ -255,6 +260,7 @@ export function InputPanel({
           aria-label={title}
           value={editorText}
           onChange={(e) => {
+            beginRead();
             onChange(applyEditorText(value, e.target.value));
             onReadyChange?.(true);
           }}

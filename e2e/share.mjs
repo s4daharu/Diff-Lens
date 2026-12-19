@@ -207,20 +207,49 @@ try {
 
   const lateCopy = await acceptCopyLink(true);
   try {
-    await submitSaveCopy(lateCopy.page, 'Detached snapshot');
-    await lateCopy.page.waitForFunction(() => typeof window.finishSavedCopy === 'function');
-    // React can process a view replacement while the local write's completion
-    // is pending. Synthetic dispatch makes this race deterministic under the dialog.
-    await lateCopy.page.locator('.comparison-type-switch button').filter({ hasText: /^Image$/ }).dispatchEvent('click');
-    await lateCopy.page.evaluate(() => window.finishSavedCopy());
-    await lateCopy.page.getByRole('group', { name: 'Comparison type' })
-      .getByRole('button', { name: 'Text', exact: true }).click();
-    await lateCopy.page.getByRole('button', { name: 'Saved comparisons', exact: true }).click();
-    const savedDialog = lateCopy.page.getByRole('dialog', { name: 'Saved comparisons' });
-    await savedDialog.getByRole('button', {name:'Open Detached snapshot', exact: true}).waitFor();
+    const page = lateCopy.page;
+    // Drop a real text source before opening the modal. Its pending read can
+    // finish while the explicitly requested snapshot is still being saved.
+    // Hold just this read, rather than clicking through a modal to simulate a switch.
+    await page.evaluate(() => {
+      const read = File.prototype.text;
+      File.prototype.text = function () {
+        if (this.name !== 'late-replacement.txt') return read.call(this);
+        File.prototype.text = read;
+        return new Promise(resolve => { window.finishSourceRead = () => resolve(read.call(this)); });
+      };
+      const transfer = new DataTransfer();
+      transfer.items.add(new File(['A newer local source'], 'late-replacement.txt', { type: 'text/plain' }));
+      document.body.dispatchEvent(new DragEvent('drop', {
+        bubbles: true, cancelable: true, clientX: 8, dataTransfer: transfer,
+      }));
+    });
+    await page.waitForFunction(() => typeof window.finishSourceRead === 'function');
+    const preservedDraft = await page.evaluate(key => localStorage.getItem(key), draftKey);
+    await submitSaveCopy(page, 'Detached snapshot');
+    await page.waitForFunction(() => typeof window.finishSavedCopy === 'function');
+    await page.evaluate(() => window.finishSourceRead());
+    await page.locator('.source-chip__name').filter({ hasText: 'late-replacement.txt' }).waitFor();
+    await page.evaluate(() => window.finishSavedCopy());
+
+    const savedDialog = page.getByRole('dialog', { name: 'Saved comparisons' });
+    await savedDialog.getByRole('button', { name: 'Open Detached snapshot', exact: true }).waitFor();
     assert.equal(await savedDialog.getByText('Current', { exact: true }).count(), 0);
-    assert.deepEqual(await inspectPrefs(lateCopy.page), parsedPrefs(prefsA),
-      'completion after switching must not activate the detached copy or persist its preferences');
+    assert.deepEqual(await inspectPrefs(page), parsedPrefs(prefsA),
+      'a stale save completion must not persist the detached copy’s preferences');
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), draftKey), preservedDraft,
+      'a stale save completion must not replace the browser draft');
+
+    await savedDialog.getByRole('button', { name: 'Close saved comparisons', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit sources', exact: true }).click();
+    const original = page.getByRole('textbox', { name: 'Original text', exact: true });
+    assert.equal(await original.inputValue(), 'A newer local source');
+    await page.getByRole('button', { name: 'Saved comparisons', exact: true }).click();
+    await savedDialog.getByRole('button', { name: 'Open Detached snapshot', exact: true }).click();
+    await page.getByRole('button', { name: 'Discard and continue', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit sources', exact: true }).click();
+    assert.equal(await original.inputValue(), payload.sources.original.text,
+      'reopening the authorized snapshot must recover the text from the instant Save was requested');
   } finally { await lateCopy.local.close(); }
 
   console.log('Share-link browser checks passed.');
