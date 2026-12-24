@@ -142,6 +142,44 @@ try {
     .evaluateAll(rows => [...new Set(rows.map(row => row.getBoundingClientRect().height))]);
   assert.deepEqual(heights, [22], 'desktop rows share one height, matching the virtual estimate');
   await exampleContext.close();
+
+  const scrollContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const scroll = await scrollContext.newPage();
+  await scroll.goto(url);
+  const lines = Array.from({ length: 900 }, (_, i) => i % 150 === 120 ? `long ${i} ${'wide '.repeat(60)}end` : `row ${i}`);
+  await scroll.getByRole('textbox', { name: 'Original text', exact: true }).fill(lines.join('\n'));
+  await scroll.getByRole('textbox', { name: 'Changed text', exact: true })
+    .fill(lines.map((line, i) => i % 40 === 5 ? `${line} edited` : line).join('\n'));
+  await scroll.getByRole('button', { name: 'Compare', exact: true }).click();
+  await scroll.locator('.diff-view[data-virtualized="true"]').waitFor();
+  for (const mode of ['Side by side', 'Unified']) {
+    await scroll.getByRole('tab', { name: mode, exact: true }).click();
+    const layouts = await scroll.locator('.diff-scroll').evaluate(async scroller => {
+      const seen = new Set();
+      for (let top = 0; top < scroller.scrollHeight; top += 700) {
+        scroller.scrollTop = top;
+        for (let i = 0; i < 3; i += 1) await new Promise(requestAnimationFrame);
+        const row = scroller.querySelector('.diff-row').getBoundingClientRect();
+        const second = scroller.querySelectorAll('.diff-row')[8].querySelectorAll('.ln')[1].getBoundingClientRect();
+        seen.add([row.left, row.width, second.left, scroller.scrollWidth].join());
+      }
+      return [...seen];
+    });
+    assert.equal(layouts.length, 1, `${mode}: vertical scrolling must not move the columns: ${layouts.join(' | ')}`);
+    const end = await scroll.locator('.diff-scroll').evaluate(async scroller => {
+      scroller.scrollTop = 120 * 22 - 200;
+      scroller.scrollLeft = scroller.scrollWidth;
+      for (let i = 0; i < 3; i += 1) await new Promise(requestAnimationFrame);
+      const cell = [...scroller.querySelectorAll('.group-cell')].find(node => node.textContent.startsWith('long 120'));
+      const range = document.createRange();
+      range.selectNodeContents(cell.querySelector('.cell__text'));
+      return { text: range.getBoundingClientRect().right, column: cell.getBoundingClientRect().right,
+        rowLeft: cell.closest('.diff-row').getBoundingClientRect().left - scroller.getBoundingClientRect().left };
+    });
+    assert.ok(end.text <= end.column && end.rowLeft === 0, `${mode}: the end of the longest line is reachable ${JSON.stringify(end)}`);
+    await scroll.locator('.diff-scroll').evaluate(scroller => { scroller.scrollLeft = 0; });
+  }
+  await scrollContext.close();
   console.log('Proof Desk keyboard compare, examples and even row rhythm passed');
 } finally {
   await browser?.close();

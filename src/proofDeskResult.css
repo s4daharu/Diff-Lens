@@ -118,11 +118,30 @@
     font-variant-ligatures: none; /* a diff must show the characters typed */
     tab-size: 4;
   }
-  .diff-row { position: relative; transition: none; }
+  /* Columns stay put; only the text inside them scrolls sideways. The range
+     covers the longest line in the file, set by useTextScroll in DiffView. */
+  .diff-col-head { padding-inline-end: var(--diff-edge, 14px); }
+  .diff-rows-container {
+    position: sticky;
+    inset-inline-start: 0;
+    flex: 0 0 calc(100% - 14px);
+    min-inline-size: 0;
+  }
+  .diff-text-range {
+    flex: none;
+    block-size: 1px;
+    inline-size: max(0px, calc(var(--text-columns, 0) * 1ch + 88px - var(--cell-width, 100vw)));
+  }
+  .diff-scroll--wrap .diff-text-range { display: none; }
+  .diff-scroll:not(.diff-scroll--wrap) .group-cell { overflow: clip; }
+  .diff-scroll:not(.diff-scroll--wrap) .cell__text { transform: translateX(var(--text-shift, 0)); }
+  .group-cell > button { position: relative; z-index: 1; }
+
+  .diff-row { position: relative; min-inline-size: 0; transition: none; }
   .diff-row:not(.diff-row--gap) { min-block-size: var(--row-h); }
 
   .ln, .sign { background: transparent; border-inline-end: 1px solid var(--border); }
-  .ln { min-inline-size: 52px; padding-inline: 12px 10px; font-size: 11.5px; line-height: var(--row-h); }
+  .ln { min-inline-size: max(52px, calc(var(--number-digits, 1) * 1ch + 24px)); padding-inline: 12px 10px; font-size: 11.5px; line-height: var(--row-h); }
   .diff-row .ln { background: var(--bg-elev); }
 
   .diff-row--added { --rail: var(--add-rail); --ln-bg: var(--add-bg); --ln-fg: var(--add-text); }

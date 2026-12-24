@@ -4,6 +4,7 @@ import type { DiffRow, Span, ViewMode } from '../lib/types';
 import type { ChangeSection } from '../lib/changeSections';
 import type { DiffSearchMatch, LineSearch, SearchRange, SearchSide } from '../lib/diffSearch';
 import type { MergeDirection } from '../lib/mergeSections';
+import { measureDiffColumns } from '../lib/diffColumns';
 import { buildVirtualOffsets, getVirtualRange } from '../lib/virtualRows';
 import { chooseReviewEntry, lineReviewTargets, unifiedLineReviewScope, type LineReviewTarget, type ReviewLineSide } from '../lib/lineReviewTargets';
 import './diffLineReview.css';
@@ -46,7 +47,10 @@ interface DiffViewProps {
 
 
 const VIRTUALIZE_THRESHOLD = 800;
-const VIRTUAL_OVERSCAN_PX = 700;
+// Enough mounted rows that a fast wheel or trackpad flick doesn't outrun them.
+const VIRTUAL_OVERSCAN_PX = 1200;
+// Re-render the window every few rows, not on every scroll frame.
+const VIEWPORT_STEP_PX = 176;
 // Matches --row-h in proofDeskResult.css.
 const BASE_ROW_HEIGHT = 22;
 const GAP_ROW_HEIGHT = 34;
@@ -172,10 +176,10 @@ function useVirtualWindow<T>(
           setMeasurement(null);
         }
         widthRef.current = width;
-        setViewport({
-          top: scroller.scrollTop,
-          height: scroller.clientHeight,
-        });
+        const top = Math.floor(scroller.scrollTop / VIEWPORT_STEP_PX) * VIEWPORT_STEP_PX;
+        const height = scroller.clientHeight + VIEWPORT_STEP_PX;
+        setViewport((current) => current.top === top && current.height === height
+          ? current : { top, height });
       });
     };
 
@@ -302,6 +306,38 @@ function useVirtualWindow<T>(
     measureRow,
     scrollToIndex,
   };
+}
+
+/**
+ * Pins the columns while long lines scroll inside them. The scroll range comes
+ * from every row: sizing to mounted rows would shift the layout on each scroll.
+ */
+function useTextScroll(rows: DiffRow[], scrollRef: RefObject<HTMLDivElement | null>) {
+  const { text, digits } = useMemo(() => measureDiffColumns(rows), [rows]);
+
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current;
+    const view = scroller?.parentElement;
+    const container = scroller?.querySelector<HTMLElement>('.diff-rows-container');
+    if (!scroller || !view || !container) return;
+    const measure = () => {
+      const cell = container.querySelector<HTMLElement>('.group-cell');
+      if (cell) view.style.setProperty('--cell-width', `${cell.clientWidth}px`);
+      view.style.setProperty('--diff-edge', `${view.clientWidth - container.clientWidth}px`);
+    };
+    const shift = () => view.style.setProperty('--text-shift', `${-scroller.scrollLeft}px`);
+    view.style.setProperty('--text-columns', String(text));
+    view.style.setProperty('--number-digits', String(digits));
+    measure();
+    shift();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    scroller.addEventListener('scroll', shift, { passive: true });
+    return () => {
+      observer.disconnect();
+      scroller.removeEventListener('scroll', shift);
+    };
+  }, [text, digits, scrollRef]);
 }
 
 function describeDiffRow(row: DiffRow): string {
@@ -493,8 +529,10 @@ function revealSearchMark(scroller: HTMLDivElement | null) {
       if (!scroller || !mark) return;
       const cell = mark.getBoundingClientRect();
       const viewport = scroller.getBoundingClientRect();
-      if (cell.right > viewport.right - 24 || cell.left < viewport.left) {
-        scroller.scrollLeft += cell.left - viewport.left - scroller.clientWidth / 3;
+      // Long lines scroll inside their own column, so reveal within that column.
+      const column = mark.closest('.cell')?.getBoundingClientRect() ?? viewport;
+      if (cell.right > column.right - 64 || cell.left < column.left) {
+        scroller.scrollLeft += cell.left - column.left - column.width / 3;
       }
       if (cell.bottom > viewport.bottom || cell.top < viewport.top) {
         scroller.scrollTop += cell.top - viewport.top - scroller.clientHeight / 2;
@@ -903,6 +941,7 @@ function SideBySide({
     [wrap, touchControls, hasMerge, sectionsAtStart],
   );
   const virtual = useVirtualWindow(rows, scrollRef, estimateHeight);
+  useTextScroll(rows, scrollRef);
   const { scrollToIndex } = virtual;
 
   const jumpToRow = useCallback(
@@ -1043,6 +1082,7 @@ function SideBySide({
             />
           )}
         </div>
+        <div className="diff-text-range" aria-hidden="true" />
         <MinimapGutter
           rows={rows}
           activeRowIndex={activeChangeRowIndex}
@@ -1127,6 +1167,7 @@ function InlineView({
     [wrap, touchControls, hasMerge, sectionsAtStart],
   );
   const virtual = useVirtualWindow(expandedRows, scrollRef, estimateHeight);
+  useTextScroll(rows, scrollRef);
   const { scrollToIndex } = virtual;
 
   const firstInlineIndexByParent = useMemo(() => {
@@ -1348,6 +1389,7 @@ function InlineView({
             />
           )}
         </div>
+        <div className="diff-text-range" aria-hidden="true" />
         <MinimapGutter
           rows={rows}
           activeRowIndex={activeChangeRowIndex}
