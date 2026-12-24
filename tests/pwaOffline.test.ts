@@ -29,6 +29,9 @@ async function fixture(t: { after: (fn: () => Promise<unknown>) => void }) {
 
 type SWEvent = {
   request?: { url: string; method: string; mode: string; headers: Headers };
+  data?: unknown;
+  source?: { id: string };
+  ports?: { postMessage: (message: unknown) => void }[];
   waitUntil?: (p: Promise<unknown>) => void;
   respondWith?: (p: Promise<unknown>) => void;
 };
@@ -41,11 +44,14 @@ function runtime(script: string, scope: string, { failInstall = false, miss = fa
   const fetched: string[] = [];
   let cacheName = '';
   let claimed = 0;
+  let skipped = 0;
+  const windows: { id: string; url: string }[] = [];
   runInNewContext(script, {
     Request, URL,
     fetch: async (req: { url: string }) => { fetched.push(req.url); return 'network'; },
     self: { registration: { scope },
-      clients: { claim: async () => { claimed++; } },
+      skipWaiting: async () => { skipped++; },
+      clients: { claim: async () => { claimed++; }, matchAll: async () => windows },
       addEventListener: (name: string, handler: (e: SWEvent) => void) => handlers.set(name, handler) },
     caches: {
       has: async (name: string) => names.has(name),
@@ -77,7 +83,15 @@ function runtime(script: string, scope: string, { failInstall = false, miss = fa
       respondWith: (p) => { result = p; } });
     return result;
   }
-  return { lifecycle, request, added, names, keys, fetched, get cacheName() { return cacheName; }, get claimed() { return claimed; } };
+  async function message(data: unknown, sourceId: string) {
+    const replies: unknown[] = [];
+    let pending: Promise<unknown> | undefined;
+    handlers.get('message')!({ data, source: { id: sourceId },
+      ports: [{ postMessage: (reply) => { replies.push(reply); } }], waitUntil: (p) => { pending = p; } });
+    await pending;
+    return replies;
+  }
+  return { message, windows, get skipped() { return skipped; }, lifecycle, request, added, names, keys, fetched, get cacheName() { return cacheName; }, get claimed() { return claimed; } };
 }
 
 test('worker fingerprint follows app bytes and worker logic, not directory listing order or stale output', async (t) => {
@@ -119,6 +133,23 @@ test('install fetches only exact published files, verifies their bytes, and acti
     assert.equal(r.claimed, 1);
     assert.deepEqual([...r.names].sort(), [...unrelated, r.cacheName].sort());
   }
+});
+
+test('a waiting release activates only when asked, and only with no other window of this app open', async (t) => {
+  const f = await fixture(t);
+  const scope = 'https://example.org/Diff-Lens/';
+  const r = runtime(await f.build(), scope);
+  await r.lifecycle('install');
+  assert.equal(r.skipped, 0);
+  r.windows.push({ id: 'me', url: scope }, { id: 'neighbor', url: 'https://example.org/other/' });
+  await r.message('something else', 'me');
+  assert.equal(r.skipped, 0);
+  r.windows.push({ id: 'second', url: scope + '#diff=private' });
+  assert.deepEqual(await r.message('apply-update', 'me'), ['other-windows']);
+  assert.equal(r.skipped, 0);
+  r.windows.pop();
+  assert.deepEqual(await r.message('apply-update', 'me'), []);
+  assert.equal(r.skipped, 1);
 });
 
 test('unsuccessful install removes a newly created cache but never an existing copy', async (t) => {

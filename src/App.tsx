@@ -29,6 +29,7 @@ import {
   save,
   storageKeys,
 } from './lib/storage';
+import { appUpdate } from './lib/appUpdate';
 import { SAMPLE_CHANGED, SAMPLE_ORIGINAL, SAMPLE_PRESETS } from './lib/sample';
 import { buildTextDiffXlsx, TEXT_DIFF_XLSX_MIME } from './lib/textDiffXlsx';
 import {
@@ -316,6 +317,11 @@ export default function App() {
   const [savedContent, setSavedContent] = useState<{ id: string; snapshot: SessionSnapshot } | null>(null);
   const [saving, setSaving] = useState<{ id: string; snapshot: SessionSnapshot } | null>(null);
   const [replaceRequest, setReplaceRequest] = useState<string | null>(null);
+  const updateReady = useSyncExternalStore(appUpdate.subscribe, appUpdate.available, () => false);
+  const [updating, setUpdating] = useState(false);
+  const [updateWarning, setUpdateWarning] = useState<string | null>(null);
+  // Reports whether the workspace would survive a reload.
+  const persistDraft = useRef<() => boolean>(() => true);
   const [incomingShare, setIncomingShare] = useState<IncomingShare | null>(null);
   const [outgoingShare, setOutgoingShare] = useState<OutgoingShare | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
@@ -674,11 +680,10 @@ export default function App() {
   }, [beginSourceRead, showToast]);
 
   useEffect(() => {
-    if (sharedWorkspace.current) return;
     const persist = () => {
-      if (sharedWorkspace.current) return;
+      if (sharedWorkspace.current) return !sourceReady.old && !sourceReady.new;
       if (newDraftAwaitingInput.current) {
-        if (!sourceReady.old && !sourceReady.new) return;
+        if (!sourceReady.old && !sourceReady.new) return true;
         newDraftAwaitingInput.current = false;
         save(storageKeys.options, options);
       }
@@ -688,8 +693,10 @@ export default function App() {
         savedRevision: draftSavedRevision,
         syntaxLanguage,
       };
-      save(storageKeys.draft, next);
+      return save(storageKeys.draft, next);
     };
+    persistDraft.current = persist;
+    if (sharedWorkspace.current) return;
     const timer = window.setTimeout(persist, 500);
     window.addEventListener('pagehide', persist);
     return () => {
@@ -826,6 +833,29 @@ export default function App() {
       replacementInFlight.current = false;
     }
   }, [flushAutosave, hasCompared, sourceReady, saveStatus, sessionSnapshot, showToast]);
+
+  const applyUpdate = useCallback(async () => {
+    setUpdateWarning(null);
+    setUpdating(true);
+    const outcome = await appUpdate.apply();
+    if (outcome === 'reloading') return;
+    setUpdating(false);
+    showToast(outcome === 'other-windows'
+      ? 'DiffLens is open in another window or tab. Close it, then update.'
+      : 'The update could not start. Close all DiffLens windows, then reopen it.');
+  }, [showToast]);
+
+  const handleUpdate = useCallback(async () => {
+    if (await flushAutosave() === false) return;
+    const kept = persistDraft.current();
+    if (hasReviewNotesRef.current) {
+      setUpdateWarning('Updating reloads DiffLens and clears your line notes. To keep them, download a notes file from Review first.');
+    } else if (!kept) {
+      setUpdateWarning(sharedWorkspace.current
+        ? 'This comparison came from a link and is not saved on this device. Updating reloads DiffLens and closes it.'
+        : 'This comparison is too large to keep as a draft. Save it before updating, or it will be lost when DiffLens reloads.');
+    } else await applyUpdate();
+  }, [applyUpdate, flushAutosave]);
 
   const currentAllowReplace = useRef(allowReplace);
   useLayoutEffect(() => { currentAllowReplace.current = allowReplace; }, [allowReplace]);
@@ -1971,6 +2001,8 @@ export default function App() {
         onOpenShortcuts={() => setShortcutsOpen(true)}
         onImportSession={handleImportSession}
         onShowSaved={() => setSavedOpen(true)}
+        onUpdate={updateReady || updating ? () => { void handleUpdate(); } : undefined}
+        updating={updating}
       />
 
       <div className="text-comparison-shell proof-desk">
@@ -2372,6 +2404,21 @@ export default function App() {
               onClick={() => finishReplacePrompt(false)}>Keep editing</button>
             <button type="button" className="btn"
               onClick={() => finishReplacePrompt(true)}>Discard and continue</button>
+          </footer>
+        </TextDialog>
+      )}
+
+      {updateWarning && (
+        <TextDialog labelId="update-title" descriptionId="update-description" className="text-confirm modal-card"
+          onClose={() => setUpdateWarning(null)}>
+          <header className="modal-header">
+            <div className="modal-title"><h3 id="update-title">Update DiffLens?</h3></div>
+          </header>
+          <div className="modal-body"><p id="update-description">{updateWarning}</p></div>
+          <footer className="modal-footer">
+            <button type="button" className="btn btn--primary" data-dialog-focus
+              onClick={() => setUpdateWarning(null)}>Keep working</button>
+            <button type="button" className="btn" onClick={() => { void applyUpdate(); }}>Update anyway</button>
           </footer>
         </TextDialog>
       )}

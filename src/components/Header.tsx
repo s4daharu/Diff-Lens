@@ -14,6 +14,8 @@ interface HeaderProps {
   onOpenShortcuts?: () => void;
   onImportSession?: (file: File) => void;
   onShowSaved?: () => void;
+  onUpdate?: () => void;
+  updating?: boolean;
 }
 
 export function Header({
@@ -26,6 +28,8 @@ export function Header({
   onOpenShortcuts,
   onImportSession,
   onShowSaved,
+  onUpdate,
+  updating,
 }: HeaderProps) {
   const [samplesOpen, setSamplesOpen] = useState(false);
   const samplesId = useId();
@@ -81,6 +85,14 @@ export function Header({
       </div>
 
       <div className="header__actions">
+        <div className="proof-shell__update" role="status">
+          {onUpdate && (
+            <button type="button" className="btn" onClick={onUpdate} disabled={updating}
+              title="Reload DiffLens with the new version. Your draft is kept.">
+              {updating ? 'Updating…' : 'Update available'}
+            </button>
+          )}
+        </div>
         {busy && (
           <span className="header__busy" role="status" aria-live="polite">
             Comparing…

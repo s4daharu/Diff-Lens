@@ -29,15 +29,18 @@ export function loadString(key: string, fallback: string): string {
   }
 }
 
-export function save(key: string, value: unknown): void {
+/** Reports whether the value was stored; most callers can carry on either way. */
+export function save(key: string, value: unknown): boolean {
   try {
     if (typeof value === 'string') {
       localStorage.setItem(key, value);
     } else {
       localStorage.setItem(key, JSON.stringify(value));
     }
+    return true;
   } catch {
-    // storage full or unavailable — ignore
+    // storage full or unavailable
+    return false;
   }
 }
 

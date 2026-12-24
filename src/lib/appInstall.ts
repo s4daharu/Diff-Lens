@@ -57,14 +57,18 @@ export function createInstallOffer() {
 
 export const appInstall = createInstallOffer();
 
-export async function registerOfflineShell(host: Window): Promise<void> {
+export async function registerOfflineShell(
+  host: Window,
+  onRegistered?: (registration: ServiceWorkerRegistration) => void,
+): Promise<void> {
   try {
     if (!isSecureWebPage(host)) return;
     const workers = host.navigator.serviceWorker;
     if (!workers) return;
     const script = new URL('./sw.js', host.document.baseURI);
     if (script.origin !== host.location.origin) return;
-    await workers.register(script.href); // Default scope: this deployment directory only.
+    const registration = await workers.register(script.href); // Default scope: this deployment directory only.
+    onRegistered?.(registration);
   } catch {
     // A browser policy, disabled storage or failed fetch must never block comparison.
   }

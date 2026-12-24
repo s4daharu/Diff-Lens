@@ -144,6 +144,58 @@ try {
     await reopened.evaluate(() => performance.getEntriesByType('navigation')[0]?.workerStart > 0),
     true,
   );
+  await context.close();
+
+  // The same update, applied from the header instead of by closing windows.
+  generation = 1;
+  const clicked = await browser.newContext();
+  const main = await clicked.newPage();
+  await main.goto(appUrl);
+  await main.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await main.getByRole('textbox', { name: 'Original text' }).fill('alpha\nshared');
+  await main.getByRole('textbox', { name: 'Changed text' }).fill('beta\nshared');
+  await main.getByRole('button', { name: 'Compare', exact: true }).click();
+  await main.locator('.diff-row').first().waitFor();
+  const update = main.getByRole('button', { name: 'Update available', exact: true });
+  assert.equal(await update.count(), 0, 'a first install is not an update');
+  const second1 = await clicked.newPage();
+  await second1.goto(appUrl);
+  let reloads = 0;
+  main.on('framenavigated', frame => { if (frame === main.mainFrame()) reloads++; });
+
+  generation = 2;
+  await main.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
+  await update.waitFor();
+  await second1.getByRole('button', { name: 'Update available', exact: true }).waitFor();
+  await update.click();
+  await main.getByText('DiffLens is open in another window or tab. Close it, then update.').waitFor();
+  await second1.close();
+
+  // Line notes do not survive a reload, so they need an explicit decision.
+  await main.getByRole('button', { name: 'Review tools', exact: true }).click();
+  await main.getByRole('menuitem', { name: 'Review comparison', exact: true }).click();
+  await main.getByRole('textbox', { name: 'Note', exact: true }).fill('Check this');
+  await main.getByRole('button', { name: 'Add line note', exact: true }).click();
+  await main.keyboard.press('Escape');
+  await update.click();
+  const warning = main.getByRole('dialog', { name: 'Update DiffLens?', exact: true });
+  await warning.getByText('clears your line notes').waitFor();
+  await warning.getByRole('button', { name: 'Keep working', exact: true }).click();
+  await warning.waitFor({ state: 'hidden' });
+  assert.equal(reloads, 0, 'nothing reloads without consent');
+  await update.click();
+  await Promise.all([
+    main.waitForEvent('framenavigated'),
+    warning.getByRole('button', { name: 'Update anyway', exact: true }).click(),
+  ]);
+  await main.locator('.diff-row').first().waitFor();
+  assert.match(await main.locator('.diff-view').innerText(), /alpha[\s\S]*beta/, 'the draft comes back');
+  assert.ok(await main.evaluate(() => [...document.childNodes].some(node =>
+    node.nodeType === Node.COMMENT_NODE && node.data.includes('generation 2'))), 'the page itself is the new release');
+  assert.equal(await update.count(), 0);
+  assert.equal(reloads, 1);
+  await clicked.close();
+  console.log('Header update keeps the draft, warns about notes, and waits for other windows.');
   console.log('PWA rejects a mixed build, waits without interrupting edits, and reopens offline after activation.');
 } finally {
   await browser?.close();

@@ -281,6 +281,8 @@ kbd {
 .header--proof-desk .header__actions { flex: 1; justify-content: flex-end; gap: 8px; min-inline-size: 0; }
 .header--proof-desk .header__busy { margin-inline-end: 4px; font-size: 12.5px; white-space: nowrap; }
 
+.proof-shell__update .btn { color: var(--accent-strong); background: var(--accent-soft); border-color: transparent; }
+.proof-shell__update .btn:hover { border-color: var(--accent); }
 .proof-shell__group { display: flex; align-items: center; gap: 4px; }
 .proof-shell__sessions { padding-inline-end: 8px; border-inline-end: 1px solid var(--border); }
 .proof-shell__new { margin-inline-start: 4px; }
@@ -437,6 +439,9 @@ dialog::backdrop { background: rgb(12 14 20 / 42%) !important; }
   .header--proof-desk .header__actions { display: contents; }
   .proof-shell__utilities { grid-area: 1 / 2; justify-content: flex-end; gap: 0; }
   .proof-shell__sessions { grid-area: 2 / 1 / auto / -1; padding: 0; border: 0; }
+  .proof-shell__update { grid-area: 3 / 1 / auto / -1; }
+  .proof-shell__update:empty { display: none; }
+  .proof-shell__update .btn { inline-size: 100%; }
   .proof-shell__new { margin-inline-start: auto; }
   .proof-shell__sessions > .btn:first-child { margin-inline-start: -8px; }
   .header--proof-desk .btn { min-block-size: 44px; padding-inline: 8px; }

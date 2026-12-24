@@ -21,7 +21,8 @@ self.addEventListener('install', (event) => {
       if (!existed) await caches.delete(name);
       throw error;
     }
-    // Do not skipWaiting. Existing controlled tabs finish with their original release.
+    // Do not skipWaiting here. Open windows keep their original release until
+    // they close, or until the user asks for the update (see 'message').
   })());
 });
 
@@ -33,6 +34,20 @@ self.addEventListener('activate', (event) => {
       }
     }
     await self.clients.claim();
+  })());
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data !== 'apply-update') return;
+  event.waitUntil((async () => {
+    // Activation retires the old release's files. Another open window still
+    // loads its worker and grammars from them, so leave it in peace.
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (windows.some((client) => client.id !== event.source?.id && client.url.startsWith(scope))) {
+      event.ports[0]?.postMessage('other-windows');
+      return;
+    }
+    await self.skipWaiting();
   })());
 });
 

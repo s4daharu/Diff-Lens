@@ -33,6 +33,10 @@ comparisons still use IndexedDB in your browser profile. Clearing site data
 can remove these comparisons as well as the offline app files. To keep an
 independent copy, export a comparison session first.
 
-DiffLens does not reload an open comparison to apply an update. Close its
-windows and tabs when you finish, then reopen it to use an update that has
-finished downloading.
+DiffLens never reloads an open comparison on its own. When a new version has
+finished downloading, **Update available** appears in the header. Selecting it
+keeps your draft and reloads into the new version. It asks first if something
+would be lost: line notes, a comparison opened from a link, or a draft too
+large for browser storage. If DiffLens is open in another window or tab, close
+that one first. You can also ignore the button: the update applies the next
+time you open DiffLens after closing all its windows.
