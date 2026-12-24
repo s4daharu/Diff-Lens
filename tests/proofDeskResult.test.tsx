@@ -16,19 +16,16 @@ const sections: ChangeSection[] = [0, 3].map((rowIndex, i) => ({
 }));
 const sidebarProps = {
   stats: { added: 0, removed: 0, changed: 2, unchanged: 2, oldLines: 4, newLines: 4 },
-  equalityLabel: null, advancedRequest: 0, totalSections: 2, currentSectionIndex: 0,
+  equalityLabel: null, totalSections: 2, currentSectionIndex: 0,
   totalMovedSections: 2, currentMovedSectionIndex: 0, onNextMovedSection: noop, onPrevMovedSection: noop,
   onJumpToMovePair: noop, currentSection: sections[0], onMergeSection: noop, mergeDisabled: false,
-  sections, hiddenSections: 0, activeSectionStartRow: 0, onSelectSection: noop, options: DEFAULT_OPTIONS,
-  onOptionsChange: noop, syntaxEnabled: false, onSyntaxChange: noop, onClose: noop,
+  sections, hiddenSections: 0, activeSectionStartRow: 0, onSelectSection: noop, onClose: noop,
 };
 const toolbarProps: ComponentProps<typeof DiffToolbar> = {
   viewMode: 'side-by-side', onViewModeChange: noop, wrap: false, onWrapChange: noop,
-  hideWhitespaceChanges: true, onHideWhitespaceChangesChange: noop,
-  ignoreCase: true, onIgnoreCaseChange: noop, ignoreLineEndings: false, onIgnoreLineEndingsChange: noop,
-  activeFilters: ['Whitespace', 'Case'], onOpenAdvancedFilters: noop,
-  hideUnchangedLines: false, onHideUnchangedLinesChange: noop, lineNumbers: true, onLineNumbersChange: noop,
-  syntaxLanguage: 'auto', detectedLanguage: 'text', onSyntaxLanguageChange: noop,
+  options: { ...DEFAULT_OPTIONS, ignoreWhitespace: true, ignoreCase: true }, onOptionsChange: noop, rows: null,
+  lineNumbers: true, onLineNumbersChange: noop,
+  syntaxLanguage: 'auto', detectedLanguage: 'text', onSyntaxLanguageChange: noop, onSyntaxChange: noop,
   sidebarOpen: true, onToggleSidebar: noop, narrow: false, searchOpen: false, onToggleSearch: noop,
   searchQuery: '', onSearchChange: noop, searchCount: 0, searchOrdinal: null, onSearchNext: noop, onSearchPrev: noop,
   changeCount: 8, changeOrdinal: 1, onNextChange: noop, onPrevChange: noop, onCopyPatch: noop,
@@ -46,7 +43,8 @@ test('the result row names the selected change, discloses active filters and poi
   assert.match(toolbar(), /aria-controls="diff-sidebar"/);
   assert.match(toolbar({ sidebarIsDialog: true }), /aria-controls="text-details-sheet"/);
   assert.match(toolbar({ changeCount: 0, changeOrdinal: null }), />0 changes</);
-  assert.doesNotMatch(toolbar({ activeFilters: [] }), /class="proof-filter-count"/);
+  assert.match(toolbar(), /aria-label="Active comparison filters".*Whitespace.*Case/);
+  assert.doesNotMatch(toolbar({ options: DEFAULT_OPTIONS }), /class="proof-filter-count"|Active comparison filters/);
 });
 
 test('a change outline has one jump per hunk, with one selected merge and move-pair action set', () => {

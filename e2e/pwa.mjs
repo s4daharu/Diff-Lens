@@ -160,7 +160,7 @@ async function offlineWorkspace(context, onlinePage, site) {
   await click(page, 'button', 'Compare');
   await page.locator('.diff-row--modified').first().waitFor();
   await click(page, 'button', 'View options');
-  await page.getByRole('menuitem', { name: /^Language:/ }).click();
+  await page.getByRole('button', { name: /^Language:/ }).click();
   const language = page.getByRole('dialog', { name: 'Syntax language' });
   await language.getByRole('combobox', { name: 'Language' }).selectOption('cpp');
   await click(language, 'button', 'Apply language');

@@ -51,10 +51,10 @@ export reports without a connection. [Offline storage and updates](docs/proof-de
 - Difference minimap gutter with pointer and keyboard navigation
 - Paste text, open a local text file, or drag and drop it. The file limit is
   [10 MiB per source](docs/large-text-benchmark.md).
-- Separate **Filters** and **View** settings. Active filters are shown above the
-  result, and filtered matches are distinguished from identical texts.
-- Ignore case, whitespace, line endings, quote style, or dash style, plus
-  ordered literal and regex rules. Filters do not alter source text.
+- One **Filters** panel for what counts as a difference, and one **View** panel for
+  how it looks. Active filters are shown above the result, can be removed there, and filtered matches are distinguished from identical texts.
+- Ignore case, whitespace around lines, line endings, quote style, or dash style, plus
+  ordered text and regex rules, with one-click rules for dates, times, UUIDs, and numbers. Filters do not alter source text.
 - Adjustable context lines with hidden-region collapse
   and a single reveal action for short gaps
 - Diff stats, change navigation in the toolbar, and find-in-diff with match count

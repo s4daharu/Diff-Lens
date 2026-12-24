@@ -66,11 +66,23 @@ try {
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Diff details');
     const filters = page.getByRole('button', { name: 'Comparison filters', exact: true });
     await filters.click();
-    await page.getByRole('menuitem', { name: 'Advanced filters…', exact: true }).click();
-    const panel = modal ? page.getByRole('dialog', { name: 'Diff details' }) : page.locator('.diff-sidebar');
-    await panel.waitFor();
-    if (modal) await page.keyboard.press('Escape');
-    else await details.click();
+    const panel = page.getByRole('dialog', { name: 'Comparison filters', exact: true });
+    await panel.getByRole('button', { name: '+ Add rule', exact: true }).click();
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Ignore rule 1 pattern');
+    await page.keyboard.type('zzz');
+    assert.equal(await panel.getByRole('switch', { name: 'Enable ignore rule 1' }).isChecked(), true,
+      'a new rule works as soon as it has a pattern');
+    await panel.getByRole('button', { name: 'Remove ignore rule 1' }).click();
+    await panel.getByRole('button', { name: 'Dates', exact: true }).click();
+    assert.equal(await panel.getByRole('button', { name: 'Dates', exact: true }).isDisabled(), true);
+    await panel.getByRole('button', { name: 'Turn all off' }).click();
+    assert.equal(await panel.getByLabel('Ignore rule 1 pattern').count(), 1, 'turning filters off keeps written rules');
+    await panel.getByRole('button', { name: 'Remove ignore rule 1' }).click();
+    assert.ok(await panel.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return box.top >= 0 && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
+    }), 'the filter panel stays on screen');
+    await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Comparison filters');
     assert.deepEqual(errors, []);
     console.log(`Proof Desk layout and focus passed: ${width}×${height} ${theme}`);

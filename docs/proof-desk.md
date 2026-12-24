@@ -11,6 +11,12 @@ appears beside the diff. At smaller widths it opens as a dialog, or as a
 bottom sheet on phones. Narrow screens default to wrapped Unified view unless
 you choose different settings.
 
+**Filters** decides what counts as a difference: whitespace around
+lines, case, line endings, quote or dash style, and your own rules. While any
+filter is on, a strip above the diff names it and counts the lines it hides.
+Select a name there to stop ignoring it. **View** controls only how the result
+looks, such as unchanged lines, wrapping and language.
+
 Use **Edit sources** to revise either text without leaving the result. A line's
 note action opens a note for that line; **Review → Review comparison** opens
 the summary for the whole comparison. **Print / Save as PDF** uses a separate

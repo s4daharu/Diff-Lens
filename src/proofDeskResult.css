@@ -71,7 +71,6 @@
     background: var(--accent);
     border-radius: 5px;
   }
-  .active-text-filters { padding: 7px 9px; }
 
   .diff-search-bar {
     gap: 4px;
@@ -271,8 +270,8 @@
   }
   .move-pair-btn { inline-size: 100%; margin-block-start: 4px; color: var(--accent-strong); }
 
-  .proof-line-stats, .sidebar-options { padding: 12px 16px; border-block-end: 1px solid var(--border); }
-  .proof-line-stats summary, .sidebar-options summary {
+  .proof-line-stats { padding: 12px 16px; border-block-end: 1px solid var(--border); }
+  .proof-line-stats summary {
     display: flex;
     align-items: center;
     gap: 7px;
@@ -282,8 +281,7 @@
     list-style: none;
     cursor: pointer;
   }
-  .sidebar-options summary > svg { display: none; }
-  :is(.proof-line-stats, .sidebar-options) summary::after {
+  .proof-line-stats summary::after {
     content: '';
     inline-size: 6px;
     block-size: 6px;
@@ -293,8 +291,8 @@
     transform: rotate(45deg);
     transition: transform .15s var(--ease);
   }
-  :is(.proof-line-stats, .sidebar-options)[open] summary { margin-block-end: 12px; }
-  :is(.proof-line-stats, .sidebar-options)[open] summary::after { transform: rotate(225deg); margin-block-start: 3px; }
+  .proof-line-stats[open] summary { margin-block-end: 12px; }
+  .proof-line-stats[open] summary::after { transform: rotate(225deg); margin-block-start: 3px; }
   .sidebar-stats { display: grid; gap: 0; }
   .pill { padding: 5px 0; font-size: 13px; font-weight: 450; color: var(--text); background: none; border: 0; border-radius: 0; }
   .pill--added .pill__dot { background: var(--add-rail); }
@@ -303,8 +301,7 @@
   .diff-meter__segment--add { background: var(--add-rail); }
   .diff-meter__segment--del { background: var(--del-rail); }
   .diff-meter__segment--mod { background: var(--mod-rail); }
-  .ignore-rules__title { font-weight: 600; }
-  .ignore-rule__controls, .ignore-rules__header { flex-wrap: wrap; }
+  .sidebar-options__body { display: flex; flex-direction: column; gap: 9px; }
 
   .proof-desk__changes-dialog {
     max-height: min(84dvh, 740px);

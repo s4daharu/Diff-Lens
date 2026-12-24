@@ -3,6 +3,15 @@ import type { IgnoreRule } from './types';
 export const MAX_IGNORE_RULES = 20;
 export const MAX_LITERAL_PATTERN_LENGTH = 500;
 export const MAX_REGEX_PATTERN_LENGTH = 160;
+
+/** Volatile text people often want to skip, offered as one-click regex rules. */
+export const COMMON_IGNORE_RULES = [
+  { label: 'Dates', pattern: String.raw`\d{4}-\d{2}-\d{2}|\d{1,2}[./]\d{1,2}[./]\d{2,4}` },
+  { label: 'Times', pattern: String.raw`\d{1,2}:\d{2}(:\d{2})?` },
+  { label: 'UUIDs', pattern: '[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}' },
+  { label: 'Numbers', pattern: String.raw`\d+` },
+];
+
 export interface CompiledIgnoreRule {
   kind: IgnoreRule['kind'];
   pattern: string;

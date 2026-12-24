@@ -67,7 +67,7 @@ try {
   await excel.delete();
 
   await reviewTab.getByRole('button', { name: 'View options' }).click();
-  await reviewTab.getByRole('menuitem', { name: 'Diff appearance…' }).click();
+  await reviewTab.getByRole('button', { name: 'Diff appearance…' }).click();
   const appearance = reviewTab.getByRole('dialog', { name: 'Diff appearance' });
   await appearance.getByLabel('Use custom colors').check();
   await appearance.getByLabel('Text color').fill('#112233');

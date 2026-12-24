@@ -1,30 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
-import type {
-  DiffOptions,
-  DiffStats,
-  IgnoreRule,
-  IgnoreRuleKind,
-} from '../lib/types';
-import {
-  MAX_IGNORE_RULES,
-  validateIgnoreRule,
-} from '../lib/ignoreRules';
+import { useEffect, useRef } from 'react';
+import type { DiffStats } from '../lib/types';
 import type { ChangeSection, ChangeSectionKind } from '../lib/changeSections';
 import type { MergeDirection } from '../lib/mergeSections';
 import { MergeButtons } from './MergeButtons';
-import { Checkbox, Select } from './OptionControls';
 import {
   CheckIcon,
   ChevronDownIcon,
   CloseIcon,
   ChevronUpIcon,
-  SlidersIcon,
 } from './Icons';
 
 interface DiffSidebarProps {
   stats: DiffStats | null;
   equalityLabel: string | null;
-  advancedRequest: number;
   timeMs?: number;
   totalSections: number;
   currentSectionIndex: number | null;
@@ -40,10 +28,6 @@ interface DiffSidebarProps {
   hiddenSections: number;
   activeSectionStartRow: number | null;
   onSelectSection: (rowIndex: number) => void;
-  options: DiffOptions;
-  onOptionsChange: (next: DiffOptions) => void;
-  syntaxEnabled: boolean;
-  onSyntaxChange: (enabled: boolean) => void;
   onClose: () => void;
 }
 
@@ -72,120 +56,9 @@ function sectionLabel(entry: ChangeSection): string {
   return KIND_LABELS[entry.kind];
 }
 
-function IgnoreRuleEditor({
-  rule,
-  index,
-  count,
-  onChange,
-  onMove,
-  onRemove,
-}: {
-  rule: IgnoreRule;
-  index: number;
-  count: number;
-  onChange: (rule: IgnoreRule) => void;
-  onMove: (direction: -1 | 1) => void;
-  onRemove: () => void;
-}) {
-  const [draftKind, setDraftKind] = useState<IgnoreRuleKind>(rule.kind);
-  const [draftPattern, setDraftPattern] = useState(rule.pattern);
-
-  useEffect(() => {
-    setDraftKind(rule.kind);
-    setDraftPattern(rule.pattern);
-  }, [rule.kind, rule.pattern]);
-
-  const candidate: IgnoreRule = {
-    kind: draftKind,
-    pattern: draftPattern,
-    enabled: rule.enabled,
-  };
-  const error = validateIgnoreRule(candidate);
-
-  const updateDraft = (kind: IgnoreRuleKind, pattern: string) => {
-    setDraftKind(kind);
-    setDraftPattern(pattern);
-    const next = { ...rule, kind, pattern };
-    if (validateIgnoreRule(next) === null) onChange(next);
-  };
-
-  return (
-    <div className="ignore-rule">
-      <div className="ignore-rule__controls">
-        <label
-          className={`ignore-rule__enabled${error ? ' ignore-rule__enabled--disabled' : ''}`}
-          title={error ?? 'Enable this custom ignore rule'}
-        >
-          <input
-            type="checkbox"
-            aria-label={`Enable ignore rule ${index + 1}`}
-            checked={rule.enabled}
-            disabled={Boolean(error)}
-            onChange={(event) =>
-              onChange({ ...rule, enabled: event.target.checked })
-            }
-          />
-        </label>
-        <select
-          className="select ignore-rule__kind"
-          aria-label={`Ignore rule ${index + 1} type`}
-          value={draftKind}
-          onChange={(event) =>
-            updateDraft(event.target.value as IgnoreRuleKind, draftPattern)
-          }
-        >
-          <option value="literal">Literal</option>
-          <option value="regex">Regex</option>
-        </select>
-        <div className="ignore-rule__actions">
-          <button
-            type="button"
-            className="btn btn--small btn--icon"
-            onClick={() => onMove(-1)}
-            disabled={index === 0}
-            aria-label={`Move ignore rule ${index + 1} up`}
-            title="Move rule up"
-          >
-            <ChevronUpIcon size={13} />
-          </button>
-          <button
-            type="button"
-            className="btn btn--small btn--icon"
-            onClick={() => onMove(1)}
-            disabled={index === count - 1}
-            aria-label={`Move ignore rule ${index + 1} down`}
-            title="Move rule down"
-          >
-            <ChevronDownIcon size={13} />
-          </button>
-          <button
-            type="button"
-            className="btn btn--small btn--icon"
-            onClick={onRemove}
-            aria-label={`Remove ignore rule ${index + 1}`}
-            title="Remove rule"
-          >
-            <CloseIcon size={13} />
-          </button>
-        </div>
-      </div>
-      <input
-        className={`ignore-rule__pattern${error ? ' ignore-rule__pattern--invalid' : ''}`}
-        aria-label={`Ignore rule ${index + 1} pattern`}
-        aria-invalid={error ? 'true' : undefined}
-        value={draftPattern}
-        placeholder={draftKind === 'regex' ? String.raw`\d{4}-\d{2}-\d{2}` : 'text to ignore'}
-        onChange={(event) => updateDraft(draftKind, event.target.value)}
-      />
-      {error && <span className="ignore-rule__error">{error}</span>}
-    </div>
-  );
-}
-
 export function DiffSidebar({
   stats,
   equalityLabel,
-  advancedRequest,
   timeMs,
   totalSections,
   currentSectionIndex,
@@ -201,20 +74,9 @@ export function DiffSidebar({
   hiddenSections,
   activeSectionStartRow,
   onSelectSection,
-  options,
-  onOptionsChange,
-  syntaxEnabled,
-  onSyntaxChange,
   onClose,
 }: DiffSidebarProps) {
   const listRef = useRef<HTMLUListElement>(null);
-  const optionsRef = useRef<HTMLDetailsElement>(null);
-
-  useEffect(() => {
-    if (!advancedRequest || !optionsRef.current) return;
-    optionsRef.current.open = true;
-    optionsRef.current.querySelector('summary')?.focus();
-  }, [advancedRequest]);
 
   useEffect(() => {
     if (activeSectionStartRow == null || !listRef.current) return;
@@ -468,156 +330,6 @@ export function DiffSidebar({
         </div>
       )}
 
-      <details className="sidebar-options" ref={optionsRef}>
-        <summary>
-          <SlidersIcon size={14} />
-          Diff options
-        </summary>
-        <div className="sidebar-options__body">
-          <Checkbox
-            label="Ignore case"
-            checked={options.ignoreCase}
-            onChange={(ignoreCase) =>
-              onOptionsChange({ ...options, ignoreCase })
-            }
-          />
-          <Checkbox
-            label="Hide whitespace changes"
-            checked={options.ignoreWhitespace}
-            onChange={(ignoreWhitespace) =>
-              onOptionsChange({ ...options, ignoreWhitespace })
-            }
-          />
-          <Checkbox
-            label="Ignore line-ending style"
-            checked={options.ignoreLineEndings}
-            onChange={(ignoreLineEndings) =>
-              onOptionsChange({ ...options, ignoreLineEndings })
-            }
-          />
-          <Checkbox
-            label="Ignore quote style"
-            checked={options.ignoreQuoteStyle === true}
-            onChange={(ignoreQuoteStyle) =>
-              onOptionsChange({ ...options, ignoreQuoteStyle })
-            }
-          />
-          <Checkbox
-            label="Ignore dash style"
-            checked={options.ignoreDashStyle === true}
-            onChange={(ignoreDashStyle) =>
-              onOptionsChange({ ...options, ignoreDashStyle })
-            }
-          />
-          <Select
-            ariaLabel="Context lines"
-            value={String(options.context)}
-            onChange={(value) =>
-              onOptionsChange({
-                ...options,
-                context: value === 'all' ? 'all' : Number(value),
-              })
-            }
-            options={[
-              { value: 'all', label: 'Show all unchanged lines' },
-              { value: '0', label: 'Hide unchanged lines' },
-              { value: '3', label: 'Show 3 context lines' },
-              { value: '5', label: 'Show 5 context lines' },
-              { value: '10', label: 'Show 10 context lines' },
-            ]}
-          />
-          <Select
-            ariaLabel="Granularity"
-            value={options.granularity}
-            onChange={(value) =>
-              onOptionsChange({
-                ...options,
-                granularity:
-                  value === 'smart'
-                    ? ('smart' as const)
-                    : value === 'words'
-                      ? ('words' as const)
-                      : ('chars' as const),
-              })
-            }
-            options={[
-              { value: 'chars', label: 'Char level' },
-              { value: 'words', label: 'Word level' },
-              { value: 'smart', label: 'Smart (automatic)' },
-            ]}
-          />
-          <div className="ignore-rules">
-            <div className="ignore-rules__header">
-              <div>
-                <span className="ignore-rules__title">Custom ignore rules</span>
-                <span className="ignore-rules__hint">
-                  Mask volatile text without changing either source.
-                </span>
-              </div>
-              <button
-                type="button"
-                className="btn btn--small"
-                disabled={options.ignoreRules.length >= MAX_IGNORE_RULES}
-                onClick={() =>
-                  onOptionsChange({
-                    ...options,
-                    ignoreRules: [
-                      ...options.ignoreRules,
-                      { kind: 'literal', pattern: '', enabled: false },
-                    ],
-                  })
-                }
-              >
-                + Add rule
-              </button>
-            </div>
-            {options.ignoreRules.length === 0 ? (
-              <span className="ignore-rules__empty">No custom rules.</span>
-            ) : (
-              <div className="ignore-rules__list">
-                {options.ignoreRules.map((rule, index) => (
-                  <IgnoreRuleEditor
-                    key={index}
-                    rule={rule}
-                    index={index}
-                    count={options.ignoreRules.length}
-                    onChange={(nextRule) => {
-                      const ignoreRules = [...options.ignoreRules];
-                      ignoreRules[index] = nextRule;
-                      onOptionsChange({ ...options, ignoreRules });
-                    }}
-                    onMove={(direction) => {
-                      const target = index + direction;
-                      if (target < 0 || target >= options.ignoreRules.length) {
-                        return;
-                      }
-                      const ignoreRules = [...options.ignoreRules];
-                      [ignoreRules[index], ignoreRules[target]] = [
-                        ignoreRules[target],
-                        ignoreRules[index],
-                      ];
-                      onOptionsChange({ ...options, ignoreRules });
-                    }}
-                    onRemove={() =>
-                      onOptionsChange({
-                        ...options,
-                        ignoreRules: options.ignoreRules.filter(
-                          (_, ruleIndex) => ruleIndex !== index,
-                        ),
-                      })
-                    }
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-          <Checkbox
-            label="Syntax highlighting"
-            checked={syntaxEnabled}
-            onChange={onSyntaxChange}
-          />
-        </div>
-      </details>
     </aside>
   );
 }

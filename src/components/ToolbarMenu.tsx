@@ -1,7 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
-import { CheckIcon } from './Icons';
 
-export function ToolbarMenu({ name, label, icon, open, onOpenChange, children, right, exportTrigger }: {
+const focusableItems = (list: HTMLElement | null, panel = false) => Array.from(
+  list?.querySelectorAll<HTMLElement>(
+    panel ? ':is(button, input, select):not(:disabled)' : 'button[role^="menuitem"]:not(:disabled)',
+  ) ?? []);
+
+export function ToolbarMenu({ name, label, icon, open, onOpenChange, children, right, exportTrigger, panel }: {
   name: string;
   label: string;
   icon: ReactNode;
@@ -10,21 +14,20 @@ export function ToolbarMenu({ name, label, icon, open, onOpenChange, children, r
   children: (close: () => void) => ReactNode;
   right?: boolean;
   exportTrigger?: boolean;
+  /** Holds form controls instead of menu items, so arrows and Tab keep their usual meaning. */
+  panel?: boolean;
 }) {
   const wrapper = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const focusOnOpen = useRef<'first' | 'last' | null>(null);
-  const items = () => Array.from(list.current?.querySelectorAll<HTMLButtonElement>(
-    'button[role^="menuitem"]:not(:disabled)',
-  ) ?? []);
 
   useEffect(() => {
     if (!open || !focusOnOpen.current) return;
-    const controls = items();
+    const controls = focusableItems(list.current, panel);
     (focusOnOpen.current === 'last' ? controls.at(-1) : controls[0])?.focus();
     focusOnOpen.current = null;
-  }, [open]);
+  }, [open, panel]);
 
   useLayoutEffect(() => {
     const menu = list.current;
@@ -69,9 +72,11 @@ export function ToolbarMenu({ name, label, icon, open, onOpenChange, children, r
       event.preventDefault();
       focusOnOpen.current = key === 'ArrowUp' ? 'last' : 'first';
       onOpenChange(true);
+    } else if (panel) {
+      return;
     } else if (open && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) {
       event.preventDefault();
-      const controls = items();
+      const controls = focusableItems(list.current, panel);
       const current = controls.indexOf(document.activeElement as HTMLButtonElement);
       const index = key === 'Home' ? 0 : key === 'End' ? controls.length - 1 : key === 'ArrowDown'
         ? (current + 1) % controls.length : (current <= 0 ? controls.length - 1 : current - 1);
@@ -91,26 +96,12 @@ export function ToolbarMenu({ name, label, icon, open, onOpenChange, children, r
           if (!open && event.detail === 0) focusOnOpen.current = 'first';
           onOpenChange(!open);
         }}
-        aria-label={name} aria-expanded={open} aria-haspopup="menu"
+        aria-label={name} aria-expanded={open} aria-haspopup={panel ? 'dialog' : 'menu'}
         data-export-toggle={exportTrigger || undefined}>
         {icon}<span>{label}</span>
       </button>
-      {open && <div ref={list} className={`dropdown-menu${right ? ' dropdown-menu--right' : ''}`}
-        role="menu" aria-label={name}>{children(close)}</div>}
+      {open && <div ref={list} className={`dropdown-menu${right ? ' dropdown-menu--right' : ''}${panel ? ' option-panel' : ''}`}
+        role={panel ? 'dialog' : 'menu'} tabIndex={panel ? -1 : undefined} aria-label={name}>{children(close)}</div>}
     </div>
-  );
-}
-
-export function MenuCheck({ checked, onToggle, children }: {
-  checked: boolean;
-  onToggle: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button type="button" role="menuitemcheckbox" tabIndex={-1}
-      className="dropdown-item dropdown-item--checkable" aria-checked={checked} onClick={onToggle}>
-      <span className="dropdown-item__check" aria-hidden="true">{checked && <CheckIcon size={13} />}</span>
-      <span>{children}</span>
-    </button>
   );
 }

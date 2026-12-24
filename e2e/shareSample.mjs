@@ -69,13 +69,13 @@ try {
     const storedBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('opendiff:opts')));
     assert.deepEqual(storedBefore, withExistingPreferences ? localOptions : null);
     await page.getByRole('button', { name: 'View options' }).click();
-    assert.equal(await page.getByRole('menuitemcheckbox', { name: 'Line numbers' }).getAttribute('aria-checked'),
-      withExistingPreferences ? 'false' : 'true');
-    assert.equal(await page.getByRole('menuitemcheckbox', { name: 'Wrap long lines' }).getAttribute('aria-checked'),
-      withExistingPreferences ? 'true' : 'false');
+    assert.equal(await page.getByRole('switch', { name: 'Line numbers' }).isChecked(),
+      !withExistingPreferences);
+    assert.equal(await page.getByRole('switch', { name: 'Wrap long lines' }).isChecked(),
+      withExistingPreferences);
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Comparison filters' }).click();
-    await page.getByRole('menuitemcheckbox', { name: 'Ignore case', exact: true }).click();
+    await page.getByRole('switch', { name: 'Ignore case', exact: true }).check();
     const storedAfter = await page.evaluate(() => JSON.parse(localStorage.getItem('opendiff:opts')));
     assert.deepEqual(storedAfter, { ...localOptions, ignoreCase: true },
       'changing a normal sample setting must not store the shared comparison\'s filters or ignore rules');

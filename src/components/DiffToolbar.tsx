@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ViewMode } from '../lib/types';
-import { MenuCheck, ToolbarMenu } from './ToolbarMenu';
+import { listActiveFilters } from '../lib/filters';
+import type { DiffOptions, DiffRow, ViewMode } from '../lib/types';
+import { ActiveFilterBar, FilterPanel } from './FilterPanel';
+import { ToolbarMenu } from './ToolbarMenu';
+import { ViewPanel } from './ViewPanel';
 import { SyntaxLanguageDialog } from './SyntaxLanguageDialog';
-import { SYNTAX_LANGUAGES, type LangId, type SyntaxLanguage } from '../lib/syntaxLanguages';
+import type { LangId, SyntaxLanguage } from '../lib/syntaxLanguages';
 import {
   ChevronDownIcon, ChevronUpIcon, CloseIcon, CopyIcon, DownloadIcon, EyeIcon, FilterIcon,
   PanelIcon, RedoIcon, ReviewIcon, SearchIcon, ShareIcon, SplitViewIcon, UndoIcon, UnifiedViewIcon,
@@ -13,21 +16,16 @@ interface DiffToolbarProps {
   onViewModeChange: (mode: ViewMode) => void;
   wrap: boolean;
   onWrapChange: (wrap: boolean) => void;
-  hideWhitespaceChanges: boolean;
-  onHideWhitespaceChangesChange: (hidden: boolean) => void;
-  ignoreCase: boolean;
-  onIgnoreCaseChange: (ignore: boolean) => void;
-  ignoreLineEndings: boolean;
-  onIgnoreLineEndingsChange: (ignore: boolean) => void;
-  activeFilters: string[];
-  onOpenAdvancedFilters: () => void;
-  hideUnchangedLines: boolean;
-  onHideUnchangedLinesChange: (hidden: boolean) => void;
+  options: DiffOptions;
+  onOptionsChange: (next: DiffOptions) => void;
+  /** The complete current result, or null while it is out of date. */
+  rows: DiffRow[] | null;
   lineNumbers: boolean;
   onLineNumbersChange: (show: boolean) => void;
   syntaxLanguage: SyntaxLanguage;
   detectedLanguage: LangId;
   onSyntaxLanguageChange: (language: SyntaxLanguage) => void;
+  onSyntaxChange: (enabled: boolean) => void;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   narrow: boolean;
@@ -73,21 +71,15 @@ export function DiffToolbar({
   onViewModeChange,
   wrap,
   onWrapChange,
-  hideWhitespaceChanges,
-  onHideWhitespaceChangesChange,
-  ignoreCase,
-  onIgnoreCaseChange,
-  ignoreLineEndings,
-  onIgnoreLineEndingsChange,
-  activeFilters,
-  onOpenAdvancedFilters,
-  hideUnchangedLines,
-  onHideUnchangedLinesChange,
+  options,
+  onOptionsChange,
+  rows,
   lineNumbers,
   onLineNumbersChange,
   syntaxLanguage,
   detectedLanguage,
   onSyntaxLanguageChange,
+  onSyntaxChange,
   sidebarOpen,
   onToggleSidebar,
   narrow,
@@ -128,6 +120,7 @@ export function DiffToolbar({
   copiedMarkdown,
 }: DiffToolbarProps) {
   const [openMenu, setOpenMenu] = useState<'view' | 'filter' | 'review' | 'export' | null>(null);
+  const activeFilterCount = listActiveFilters(options).length;
   const [languageDialogOpen, setLanguageDialogOpen] = useState(false);
   const controls = useRef<HTMLDivElement>(null);
   const searchButton = useRef<HTMLButtonElement>(null);
@@ -220,32 +213,13 @@ export function DiffToolbar({
         </div>
 
         <div className="diff-toolbar__group diff-toolbar__secondary">
-          <div className="proof-filter-menu" role="group"
-            aria-label={activeFilters.length ? 'Active comparison filters' : 'Comparison filter controls'}>
-            {activeFilters.length > 0 && <span className="sr-only">Ignoring: {activeFilters.join(', ')}</span>}
-            <ToolbarMenu name="Comparison filters" label="Filters" icon={<>
-                <FilterIcon size={14} />
-                {activeFilters.length > 0 && <span className="proof-filter-count" aria-hidden="true">{activeFilters.length}</span>}
-              </>}
-              open={openMenu === 'filter'} onOpenChange={(open) => setOpenMenu(open ? 'filter' : null)}>
-              {(close) => <>
-                {activeFilters.length > 0 && (
-                  <div className="dropdown-header active-text-filters" role="presentation">
-                    Ignoring: {activeFilters.join(', ')}
-                  </div>
-                )}
-                <MenuCheck checked={hideWhitespaceChanges} onToggle={() => onHideWhitespaceChangesChange(!hideWhitespaceChanges)}>
-                  Ignore whitespace
-                </MenuCheck>
-                <MenuCheck checked={ignoreCase} onToggle={() => onIgnoreCaseChange(!ignoreCase)}>Ignore case</MenuCheck>
-                <MenuCheck checked={ignoreLineEndings} onToggle={() => onIgnoreLineEndingsChange(!ignoreLineEndings)}>
-                  Ignore line endings
-                </MenuCheck>
-                <button type="button" className="dropdown-item" role="menuitem" tabIndex={-1}
-                  onClick={() => { close(); onOpenAdvancedFilters(); }}>Advanced filters…</button>
-              </>}
-            </ToolbarMenu>
-          </div>
+          <ToolbarMenu name="Comparison filters" label="Filters" panel icon={<>
+              <FilterIcon size={14} />
+              {activeFilterCount > 0 && <span className="proof-filter-count" aria-hidden="true">{activeFilterCount}</span>}
+            </>}
+            open={openMenu === 'filter'} onOpenChange={(open) => setOpenMenu(open ? 'filter' : null)}>
+            {() => <FilterPanel options={options} onChange={onOptionsChange} />}
+          </ToolbarMenu>
           <button
             type="button"
             className="btn btn--small btn--toggle"
@@ -292,22 +266,16 @@ export function DiffToolbar({
 
         <div className="diff-toolbar__spacer" />
 
-        <ToolbarMenu name="View options" label="View" icon={<EyeIcon size={14} />}
+        <ToolbarMenu name="View options" label="View" panel icon={<EyeIcon size={14} />}
           open={openMenu === 'view'} onOpenChange={(open) => setOpenMenu(open ? 'view' : null)}>
-          {(close) => <>
-            <MenuCheck checked={hideUnchangedLines} onToggle={() => onHideUnchangedLinesChange(!hideUnchangedLines)}>
-              Hide unchanged lines
-            </MenuCheck>
-            <MenuCheck checked={wrap} onToggle={() => onWrapChange(!wrap)}>Wrap long lines</MenuCheck>
-            <MenuCheck checked={lineNumbers} onToggle={() => onLineNumbersChange(!lineNumbers)}>Line numbers</MenuCheck>
-            <button type="button" className="dropdown-item" role="menuitem" tabIndex={-1}
-              aria-haspopup="dialog" onClick={() => { close(); onOpenAppearance(); }}>Diff appearance…</button>
-            <button type="button" className="dropdown-item" role="menuitem" tabIndex={-1}
-              aria-haspopup="dialog" onClick={() => { close(); setLanguageDialogOpen(true); }}>
-              Language: {syntaxLanguage === 'auto' ? `Auto (${SYNTAX_LANGUAGES[detectedLanguage]})`
-                : SYNTAX_LANGUAGES[syntaxLanguage]}
-            </button>
-          </>}
+          {(close) => (
+            <ViewPanel options={options} onOptionsChange={onOptionsChange}
+              wrap={wrap} onWrapChange={onWrapChange}
+              lineNumbers={lineNumbers} onLineNumbersChange={onLineNumbersChange}
+              syntaxLanguage={syntaxLanguage} detectedLanguage={detectedLanguage} onSyntaxChange={onSyntaxChange}
+              onOpenLanguage={() => { close(); setLanguageDialogOpen(true); }}
+              onOpenAppearance={() => { close(); onOpenAppearance(); }} />
+          )}
         </ToolbarMenu>
 
         <ToolbarMenu name="Review tools" label="Review" icon={<ReviewIcon size={14} />}
@@ -457,6 +425,10 @@ export function DiffToolbar({
           </>}
         </ToolbarMenu>
       </div>
+
+      <ActiveFilterBar options={options} onChange={onOptionsChange} rows={rows}
+        onEmptied={() => controls.current?.querySelector<HTMLElement>('[aria-label="Comparison filters"]')
+          ?.focus({ preventScroll: true })} />
 
       {languageDialogOpen && (
         <SyntaxLanguageDialog detected={detectedLanguage} value={syntaxLanguage}

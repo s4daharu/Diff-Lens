@@ -307,7 +307,6 @@ export default function App() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const sidebarOpener = useRef<HTMLElement | null>(null);
-  const [advancedFiltersRequest, setAdvancedFiltersRequest] = useState(0);
   const [sessionNameDialogOpen, setSessionNameDialogOpen] = useState(false);
   const [sessionName, setSessionName] = useState<string | null>(draft.sessionName);
   const [savedOpen, setSavedOpen] = useState(false);
@@ -347,9 +346,6 @@ export default function App() {
   const seqRef = useRef(0);
   const toastTimerRef = useRef<number | undefined>(undefined);
   const themeOverridden = useRef(loadString(storageKeys.theme, '') !== '');
-  const lastVisibleContextRef = useRef<number | 'all'>(
-    options.context === 0 ? 'all' : options.context,
-  );
   const expectedMergeTextRef = useRef<MergeSnapshot | null>(null);
   const pendingMergeFocusIndexRef = useRef<number | null>(null);
   const lastLocalSave = useRef<{
@@ -400,16 +396,6 @@ export default function App() {
   useLayoutEffect(() => {
     currentWorkspace.current = { sessionSnapshot, hasCompared };
   }, [sessionSnapshot, hasCompared]);
-  const activeFilters = [
-    ...(options.ignoreWhitespace ? ['Whitespace'] : []),
-    ...(options.ignoreCase ? ['Case'] : []),
-    ...(options.ignoreLineEndings ? ['Line endings'] : []),
-    ...(options.ignoreQuoteStyle ? ['Quote style'] : []),
-    ...(options.ignoreDashStyle ? ['Dash style'] : []),
-  ];
-  const ruleCount = options.ignoreRules.filter((rule) => rule.enabled).length;
-  if (ruleCount > 0) activeFilters.push(`${ruleCount} custom ${ruleCount === 1 ? 'rule' : 'rules'}`);
-
   const showToast = useCallback((message: string) => {
     setToast(message);
     setToastUndo(null);
@@ -511,12 +497,6 @@ export default function App() {
   }, []);
 
   useLayoutEffect(() => retireWorker, [retireWorker]);
-
-  useEffect(() => {
-    if (options.context !== 0) {
-      lastVisibleContextRef.current = options.context;
-    }
-  }, [options.context]);
 
   const detectedLanguage = useMemo(
     () => detectLang(fileNames.old, fileNames.new, oldText, newText),
@@ -915,13 +895,11 @@ export default function App() {
     setOptions(DEFAULT_OPTIONS);
     sharedWorkspace.current = false;
     setSyntaxLanguage('auto');
-    lastVisibleContextRef.current = DEFAULT_OPTIONS.context;
     setFileNames({ old: null, new: null });
     setSourceReady({ old: false, new: false });
     setSessionName(null);
     setSessionNameDialogOpen(false);
     setSidebarOpen(false);
-    setAdvancedFiltersRequest(0);
     setExpandedIndices(new Set());
     setCurrentChangeIndex(null);
     setChangeJump(null);
@@ -988,7 +966,6 @@ export default function App() {
       sharedWorkspace.current = true;
       const browserOptions = sanitizeOptions(loadJson(storageKeys.options, null));
       setOptions(browserOptions);
-      lastVisibleContextRef.current = browserOptions.context === 0 ? 'all' : browserOptions.context;
       const browserView = loadString(storageKeys.viewMode, '');
       setViewPreference(browserView === 'inline' || browserView === 'side-by-side' ? browserView : null);
       const browserWrap = loadJson<unknown>(storageKeys.wrap, null);
@@ -1122,14 +1099,10 @@ export default function App() {
       setLineNumbers(preferences.lineNumbers);
       setSyntaxEnabled(preferences.syntaxEnabled);
       setSyntaxLanguage(normalizeSyntaxLanguage(preferences.syntaxLanguage));
-      lastVisibleContextRef.current = preferences.options.context === 0
-        ? 'all'
-        : preferences.options.context;
       setExpandedIndices(new Set());
       setCurrentChangeIndex(null);
       setChangeJump(null);
       setSidebarOpen(false);
-      setAdvancedFiltersRequest(0);
       setSearchOpen(false);
       setSearchQuery('');
       setEditorOpen(false);
@@ -1401,22 +1374,20 @@ export default function App() {
     document.querySelector<HTMLButtonElement>('[data-edit-sources]')?.focus({ preventScroll: true });
   }, []);
 
-  const openSidebar = (advanced = false) => {
+  const openSidebar = () => {
     sidebarOpener.current = document.activeElement instanceof HTMLElement
       ? document.activeElement : null;
     setSidebarOpen(true);
-    if (advanced) setAdvancedFiltersRequest(request => request + 1);
   };
   useLayoutEffect(() => {
-    if (!sidebarOpen || railInDialog || advancedFiltersRequest !== 0) return;
+    if (!sidebarOpen || railInDialog) return;
     document.querySelector<HTMLElement>('.workspace--sidebar-open .diff-sidebar [data-dialog-focus]')
       ?.focus({ preventScroll: true });
-  }, [sidebarOpen, railInDialog, advancedFiltersRequest]);
+  }, [sidebarOpen, railInDialog]);
   const handleCloseSidebar = useCallback(() => {
     const opener = sidebarOpener.current;
     sidebarOpener.current = null;
     setSidebarOpen(false);
-    setAdvancedFiltersRequest(0);
     window.requestAnimationFrame(() => {
       if (opener?.isConnected && opener !== document.body) {
         opener.focus({ preventScroll: true });
@@ -1426,35 +1397,6 @@ export default function App() {
       }
     });
   }, []);
-
-  const handleHideWhitespaceChanges = useCallback(
-    (hidden: boolean) => {
-      if (options.ignoreWhitespace === hidden) return;
-      setOptions({ ...options, ignoreWhitespace: hidden });
-    },
-    [options, setOptions],
-  );
-
-  const handleHideUnchangedLines = useCallback(
-    (hidden: boolean) => {
-      const currentlyHidden = options.context === 0;
-      if (currentlyHidden === hidden) return;
-
-      if (hidden) {
-        lastVisibleContextRef.current =
-          options.context === 0 ? 'all' : options.context;
-        setOptions({ ...options, context: 0 });
-        return;
-      }
-
-      const restoredContext =
-        lastVisibleContextRef.current === 0
-          ? 'all'
-          : lastVisibleContextRef.current;
-      setOptions({ ...options, context: restoredContext });
-    },
-    [options, setOptions],
-  );
 
   const canStartComparison = sourceReady.old && sourceReady.new;
   const hasAnySource = sourceReady.old || sourceReady.new;
@@ -1949,7 +1891,6 @@ export default function App() {
     if (railInDialog) {
       sidebarOpener.current = null;
       setSidebarOpen(false);
-      setAdvancedFiltersRequest(0);
     }
     jump();
   };
@@ -1958,7 +1899,6 @@ export default function App() {
     <DiffSidebar
       stats={result?.stats ?? null}
       equalityLabel={equalityLabel}
-      advancedRequest={advancedFiltersRequest}
       timeMs={result?.timeMs}
       totalSections={changeSections.length}
       currentSectionIndex={currentChangeIndex}
@@ -1974,10 +1914,6 @@ export default function App() {
       activeSectionStartRow={currentSection?.rowIndex ?? null}
       mergeDisabled={!freshResult}
       onSelectSection={(row) => jumpFromDetails(() => handleSelectChange(row))}
-      options={options}
-      onOptionsChange={setOptions}
-      syntaxEnabled={activeLanguage !== 'text'}
-      onSyntaxChange={handleSyntaxToggle}
       onClose={handleCloseSidebar}
     />
   );
@@ -2084,21 +2020,15 @@ export default function App() {
                 onViewModeChange={setViewMode}
                 wrap={wrap}
                 onWrapChange={setWrap}
-                hideWhitespaceChanges={options.ignoreWhitespace}
-                onHideWhitespaceChangesChange={handleHideWhitespaceChanges}
-                ignoreCase={options.ignoreCase}
-                onIgnoreCaseChange={(ignoreCase) => setOptions({ ...options, ignoreCase })}
-                ignoreLineEndings={options.ignoreLineEndings}
-                onIgnoreLineEndingsChange={(ignoreLineEndings) => setOptions({ ...options, ignoreLineEndings })}
-                activeFilters={activeFilters}
-                onOpenAdvancedFilters={() => openSidebar(true)}
-                hideUnchangedLines={options.context === 0}
-                onHideUnchangedLinesChange={handleHideUnchangedLines}
+                options={options}
+                onOptionsChange={setOptions}
+                rows={freshResult && result ? result.rows : null}
                 lineNumbers={lineNumbers}
                 onLineNumbersChange={setLineNumbers}
                 syntaxLanguage={activeLanguage}
                 detectedLanguage={detectedLanguage}
                 onSyntaxLanguageChange={handleSyntaxLanguageChange}
+                onSyntaxChange={handleSyntaxToggle}
                 sidebarOpen={sidebarOpen}
                 onToggleSidebar={() => sidebarOpen ? handleCloseSidebar() : openSidebar()}
                 narrow={narrow}
@@ -2151,8 +2081,8 @@ export default function App() {
               {result?.aborted && (
                 <div className="notice">
                   <strong>This diff was too large to compute.</strong> Try
-                  comparing smaller files, or enable an ignore option in the
-                  sidebar to reduce the search space.
+                  comparing smaller files, or turn on an option in Filters to
+                  reduce the search space.
                 </div>
               )}
 

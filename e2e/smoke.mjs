@@ -64,21 +64,16 @@ const ensureSidebarOpen = async () => {
   }
 };
 
-const openSidebarOptions = async () => {
-  await ensureSidebarOpen();
-  const details = page.locator('.sidebar-options');
-  if ((await details.getAttribute('open')) === null) {
-    await details.locator('summary').click();
-  }
+const openPanel = async (name, target = page) => {
+  const button = target.getByRole('button', { name, exact: true });
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+  return target.getByRole('dialog', { name, exact: true });
 };
+const openFilters = () => openPanel('Comparison filters');
 
-const openViewOptions = async () => {
-  const button = page.getByRole('button', { name: 'View options' });
-  if ((await button.getAttribute('aria-expanded')) !== 'true') {
-    await button.click();
-  }
-  return page.getByRole('menu', { name: 'View options' });
-};
+const openViewOptions = (target) => openPanel('View options', target);
+const chooseView = async (choice, target) =>
+  (await openViewOptions(target)).getByRole('radio', { name: choice, exact: true }).check();
 const discard = (target = page) => target.getByRole('button', { name: 'Discard and continue' });
 const startNewTextDiff = async (target = page) => {
   await target.getByRole('button', { name: 'New diff' }).click();
@@ -89,8 +84,8 @@ const startNewTextDiff = async (target = page) => {
 
 const setViewOption = async (name, enabled) => {
   const menu = await openViewOptions();
-  const item = menu.getByRole('menuitemcheckbox', { name, exact: true });
-  if (((await item.getAttribute('aria-checked')) === 'true') !== enabled) await item.click();
+  const item = menu.getByRole('switch', { name, exact: true });
+  await item.setChecked(enabled);
   await item.focus();
   await page.keyboard.press('Escape');
 };
@@ -303,40 +298,37 @@ check(
 await ensureSidebarOpen();
 
 const viewMenu = await openViewOptions();
-check(
-  'view menu exposes requested controls',
-  (await viewMenu.getByRole('menuitemcheckbox').count()) === 3,
-);
-check(
-  'line wrap is disabled by default',
-  (await viewMenu
-    .getByRole('menuitemcheckbox', { name: 'Wrap long lines' })
-    .getAttribute('aria-checked')) === 'false',
-);
+check('the View panel holds every display setting',
+  (await viewMenu.getByRole('switch').count()) === 3 && (await viewMenu.getByRole('radio').count()) === 8);
+check('line wrap is disabled by default',
+  !(await viewMenu.getByRole('switch', { name: 'Wrap long lines' }).isChecked()));
 const viewTrigger = page.getByRole('button', { name: 'View options' });
+await viewTrigger.click();
 await viewTrigger.focus();
 await page.keyboard.press('ArrowDown');
-check('ArrowDown moves focus from the View trigger to the first item',
-  await viewMenu.getByRole('menuitemcheckbox').first().evaluate(el => document.activeElement === el));
-await page.keyboard.press('End');
-check('End moves focus to the last View setting',
-  await viewMenu.getByRole('menuitem', { name: /^Language:/ }).evaluate(el => document.activeElement === el));
+check('ArrowDown opens the View panel on its first control',
+  await viewMenu.getByRole('radio').first().evaluate(el => document.activeElement === el));
+await page.keyboard.press('ArrowRight');
+check('arrow keys change a View choice without closing the panel',
+  await viewMenu.getByRole('radio', { name: '10' }).isChecked());
+await page.keyboard.press('ArrowLeft');
 await page.keyboard.press('Escape');
-check('Escape closes the View menu and restores focus',
+check('Escape closes the View panel and restores focus',
   await viewTrigger.evaluate(el => document.activeElement === el) && !(await viewMenu.isVisible()));
-const filtersTrigger = page.getByRole('button', { name: 'Comparison filters', exact: true });
-await filtersTrigger.click();
-const whitespaceFilter = page.getByRole('menuitemcheckbox', { name: 'Ignore whitespace' });
-await whitespaceFilter.click();
-check(
-  'comparison filters are separate and active filters are disclosed',
-  (await whitespaceFilter.getAttribute('aria-checked')) === 'true' &&
-    (await page.locator('.active-text-filters').innerText()).includes('Whitespace'),
-);
-await whitespaceFilter.click();
-await page.getByRole('menuitem', { name: 'Advanced filters…' }).click();
-check('advanced filters reveal their settings directly',
-  (await page.locator('.sidebar-options').getAttribute('open')) !== null);
+const filters = await openFilters();
+await filters.getByRole('switch', { name: 'Ignore whitespace' }).check();
+await filters.getByRole('switch', { name: 'Ignore case' }).check();
+const activeFilters = page.getByRole('group', { name: 'Active comparison filters' });
+check('active filters stay visible above the diff',
+  /Whitespace[\s\S]*Case/.test(await activeFilters.innerText()));
+await page.keyboard.press('Escape');
+await activeFilters.getByRole('button', { name: 'Stop ignoring Whitespace' }).click();
+check('a filter can be removed from the strip, and focus stays nearby',
+  !/Whitespace/.test(await activeFilters.innerText()) &&
+  await page.getByRole('button', { name: 'Comparison filters' }).evaluate(el => document.activeElement === el));
+await (await openFilters()).getByRole('button', { name: 'Turn all off' }).click();
+check('turning all filters off removes the strip', (await activeFilters.count()) === 0);
+await page.keyboard.press('Escape');
 
 const rows = await page
   .locator('.diff-row--modified, .diff-row--added, .diff-row--deleted')
@@ -401,20 +393,16 @@ const signCount = await page.locator('.sign--added, .sign--deleted').count();
 check('inline view shows signs', signCount > 0, `signs=${signCount}`);
 
 // hide unchanged lines from the View menu, then restore the previous context
-const contextMenu = await openViewOptions();
-await contextMenu
-  .getByRole('menuitemcheckbox', { name: 'Hide unchanged lines' })
-  .click();
+await chooseView('None');
 await page.waitForTimeout(600);
 const gapCount = await page.locator('.diff-row--gap').count();
 check('hide unchanged lines produces gaps', gapCount >= 2, `gaps=${gapCount}`);
-await contextMenu
-  .getByRole('menuitemcheckbox', { name: 'Hide unchanged lines' })
-  .click();
+await chooseView('All');
+await page.keyboard.press('Escape');
 await page.waitForTimeout(600);
 
 // ignore case option
-await openSidebarOptions();
+await ensureSidebarOpen();
 
 // Edit in the dock while the diff remains visible.
 const editSources = () => page.getByRole('button', { name: 'Edit sources' }).click();
@@ -475,7 +463,7 @@ await page.getByRole('menuitem', { name: 'Download .patch' }).click();
 const download = await downloadPromise;
 check('download works', download.suggestedFilename() === 'diff.patch', download.suggestedFilename());
 
-await openSidebarOptions();
+await openFilters();
 await page.getByLabel('Ignore case').check();
 await page.waitForTimeout(800);
 const msg = await page.locator('.sidebar-identical-msg').textContent();
@@ -773,8 +761,8 @@ await startNewTextDiff();
 await page.getByRole('button', { name: 'Samples', exact: true }).click();
 await page.getByRole('button', { name: 'Try with sample text' }).click();
 await page.waitForSelector('.diff-view--side', { timeout: 5000 });
-await openSidebarOptions();
-await page.getByLabel('Context lines').selectOption('0');
+await ensureSidebarOpen();
+await chooseView('None');
 await page.waitForTimeout(600);
 const gapBtnsBefore = await page.locator('.gap-btn').count();
 check('gap buttons present with context 0', gapBtnsBefore > 0, `gapBtns=${gapBtnsBefore}`);
@@ -790,7 +778,8 @@ check(
 );
 
 // diff navigation
-await page.getByLabel('Context lines').selectOption('all');
+await chooseView('All');
+await page.keyboard.press('Escape');
 await page.waitForTimeout(600);
 const navLabel = await page.locator('.diff-change-nav [role=status]').textContent();
 check('diff nav displays section count', !!navLabel && navLabel.includes('change'), navLabel);
@@ -958,7 +947,7 @@ await ta2.fill('2026-11-12T10:00:09Z request ready\n');
 await closeEditor();
 await page.waitForTimeout(700);
 await ensureSidebarOpen();
-await openSidebarOptions();
+await openFilters();
 await page.getByRole('button', { name: '+ Add rule' }).click();
 await page.getByLabel('Ignore rule 1 type').selectOption('regex');
 await page
@@ -983,6 +972,7 @@ check(
   rawPatchText,
 );
 
+await openFilters();
 await page.getByRole('button', { name: '+ Add rule' }).click();
 await page.getByLabel('Ignore rule 2 type').selectOption('regex');
 await page.getByLabel('Ignore rule 2 pattern').fill('(');
@@ -998,11 +988,10 @@ check(
 );
 await page.getByLabel('Remove ignore rule 2').click();
 
-await page.getByLabel('Granularity').selectOption('smart');
-check(
-  'Smart precision is selectable',
-  (await page.getByLabel('Granularity').inputValue()) === 'smart',
-);
+await chooseView('Smart');
+check('Smart precision is selectable',
+  await page.getByRole('radio', { name: 'Smart' }).isChecked());
+await page.keyboard.press('Escape');
 
 // preset samples dropdown
 await page.getByRole('button', { name: 'Samples' }).click();
@@ -1035,7 +1024,7 @@ const variantChanged = '"quoted"\nday-night';
 await ta.fill(variantOriginal);
 await ta2.fill(variantChanged);
 await closeEditor();
-await openSidebarOptions();
+await openFilters();
 await page.getByLabel('Ignore quote style').check();
 await page.getByLabel('Ignore dash style').check();
 await page.waitForSelector('.sidebar-identical-msg', { timeout: 5000 });
@@ -1043,7 +1032,7 @@ await editSources();
 check('quote and dash filters leave both editor sources untouched',
   (await ta.inputValue()) === variantOriginal && (await ta2.inputValue()) === variantChanged);
 await closeEditor();
-await openSidebarOptions();
+await openFilters();
 await page.getByLabel('Ignore dash style').uncheck();
 await page.getByLabel('Ignore quote style').uncheck();
 await page.waitForSelector('.diff-row--modified', { timeout: 5000 });
@@ -1067,10 +1056,10 @@ await page.waitForSelector('.diff-view--side', { timeout: 5000 });
 await page.getByRole('tab', { name: 'Unified' }).click();
 await setViewOption('Wrap long lines', true);
 await setViewOption('Line numbers', false);
-await openSidebarOptions();
-await page.getByLabel('Context lines').selectOption('3');
-await page.getByLabel('Ignore line-ending style').check();
-await page.getByLabel('Granularity').selectOption('smart');
+await chooseView('3');
+await chooseView('Smart');
+await openFilters();
+await page.getByLabel('Ignore line endings').check();
 await page.getByRole('button', { name: '+ Add rule' }).click();
 await page.getByLabel('Ignore rule 1 pattern').fill('CloudMetrics');
 await page.getByLabel('Enable ignore rule 1').check();
@@ -1114,8 +1103,9 @@ check(
 await page.getByRole('tab', { name: 'Side by side' }).click();
 await setViewOption('Wrap long lines', false);
 await setViewOption('Line numbers', true);
-await page.getByLabel('Context lines').selectOption('all');
-await page.getByLabel('Ignore line-ending style').uncheck();
+await chooseView('All');
+await openFilters();
+await page.getByLabel('Ignore line endings').uncheck();
 
 await startNewTextDiff();
 const sessionChooserPromise = page.waitForEvent('filechooser');
@@ -1148,24 +1138,17 @@ check(
   check(
     'session import restores line-wrap preference',
     (await menu
-      .getByRole('menuitemcheckbox', { name: 'Wrap long lines' })
-      .getAttribute('aria-checked')) === 'true',
+      .getByRole('switch', { name: 'Wrap long lines' })
+      .isChecked()),
   );
 }
-await openSidebarOptions();
-check(
-  'session import restores context option',
-  (await page.getByLabel('Context lines').inputValue()) === '3',
-  await page.getByLabel('Context lines').inputValue(),
-);
-check(
-  'session import restores ignore-line-endings option',
-  await page.getByLabel('Ignore line-ending style').isChecked(),
-);
-check(
-  'session import restores Smart precision',
-  (await page.getByLabel('Granularity').inputValue()) === 'smart',
-);
+check('session import restores context option',
+  await page.getByRole('radio', { name: '3', exact: true }).isChecked());
+check('session import restores Smart precision',
+  await page.getByRole('radio', { name: 'Smart' }).isChecked());
+await openFilters();
+check('session import restores ignore-line-endings option',
+  await page.getByLabel('Ignore line endings').isChecked());
 check(
   'session import restores custom ignore rules',
   (await page.getByLabel('Ignore rule 1 pattern').inputValue()).length > 0 &&
@@ -1206,6 +1189,7 @@ await page.waitForTimeout(100);
 const namesBeforeSessionMerge = (
   await page.locator('.source-chip__name').allTextContents()
 ).join('|');
+await ensureSidebarOpen();
 await page.locator('.change-item').first().click();
 await page.locator('.current-merge').getByRole('button', { name: /Apply Changed .* to Original/ }).click();
 await page.waitForTimeout(700);
@@ -1517,7 +1501,7 @@ check('uploaded ABAP sources show syntax colors alongside the diff',
 check('unchanged tokens on modified lines keep their syntax colors',
   (await abapPage.locator('.diff-row--modified .cell__text span[style]').filter({ hasText: /^WRITE$/ }).count()) === 2);
 const abapView = abapPage.getByRole('button', { name: 'View options' });
-const languageMenuItem = abapPage.getByRole('menuitem', { name: /^Language:/ });
+const languageMenuItem = abapPage.getByRole('button', { name: /^Language:/ });
 const languageDialog = abapPage.getByRole('dialog', { name: 'Syntax language' });
 const languageSelect = languageDialog.getByRole('combobox', { name: 'Language' });
 const chooseLanguage = async (value) => {
@@ -1598,8 +1582,12 @@ await mobileDock.getByRole('button', { name: 'Changed', exact: true }).click();
 check('the narrow editor switches between one source at a time',
   !(await mobileOriginal.isVisible()) && await mobileChanged.isVisible());
 await mobileDock.getByRole('button', { name: 'Done' }).click();
-await mobile.getByRole('button', { name: 'View options' }).click();
-await mobile.getByRole('menuitemcheckbox', { name: 'Hide unchanged lines' }).click();
+await chooseView('None', mobile);
+check('the View panel fits a 320px screen', await mobile.getByRole('dialog', { name: 'View options' }).evaluate(el => {
+  const box = el.getBoundingClientRect();
+  return box.left >= 0 && box.right <= innerWidth && el.scrollWidth <= el.clientWidth;
+}));
+await mobile.keyboard.press('Escape');
 const tinyGap = mobile.locator('.diff-row--gap').filter({ hasText: 'Reveal 1 line' });
 await tinyGap.waitFor();
 check('a one-line gap has only one appropriately labeled 44px action',
