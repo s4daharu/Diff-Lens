@@ -166,6 +166,9 @@ export function InputPanel({
       >
         <header className="input-panel__header">
           <div className="input-panel__title-group">
+            <span className={`side-mark side-mark--${accent === 'left' ? 'old' : 'new'}`} aria-hidden="true">
+              {accent === 'left' ? '−' : '+'}
+            </span>
             <span className="input-panel__title">{title}</span>
             {fileName && (
               <span className="input-panel__file-badge" title={`Loaded from ${fileName}`}>
@@ -265,7 +268,7 @@ export function InputPanel({
             onReadyChange?.(true);
           }}
           placeholder={
-            placeholder ?? 'Paste text, or drop a file here…'
+            placeholder ?? 'Paste or type text, or drop a file here…'
           }
           spellCheck={false}
           autoCapitalize="off"
@@ -273,9 +276,9 @@ export function InputPanel({
         />
 
         <footer className="input-panel__footer">
-          <span>{lines.toLocaleString()} lines</span>
-          <span>{words.toLocaleString()} words</span>
-          <span>{value.length.toLocaleString()} chars</span>
+          <span>{lines.toLocaleString()} {lines === 1 ? 'line' : 'lines'}</span>
+          <span>{words.toLocaleString()} {words === 1 ? 'word' : 'words'}</span>
+          <span>{value.length.toLocaleString()} {value.length === 1 ? 'char' : 'chars'}</span>
         </footer>
       </div>
       <input

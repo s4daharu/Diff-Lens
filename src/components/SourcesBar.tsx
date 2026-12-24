@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { CheckIcon, PencilIcon, SwapIcon } from './Icons';
 import { countLines } from '../lib/textStats';
+import type { DiffStats } from '../lib/types';
 
 interface SourcesBarProps {
   oldText: string;
@@ -8,6 +9,7 @@ interface SourcesBarProps {
   oldName: string | null;
   newName: string | null;
   equalityLabel: string | null;
+  stats?: DiffStats | null;
   saveStatus: 'unsaved' | 'saving' | 'saved' | 'checking';
   onSave: () => void;
   sessionName: string | null;
@@ -22,6 +24,7 @@ export function SourcesBar({
   oldName,
   newName,
   equalityLabel,
+  stats,
   saveStatus,
   onSave,
   sessionName,
@@ -36,7 +39,8 @@ export function SourcesBar({
     <div className="sources-bar" role="group" aria-label="Comparison sources">
       <div className="sources-bar__files">
         <span className="source-chip source-chip--old" title={oldName ?? 'Original text source'}>
-          {oldName && <span className="source-chip__side">Original:</span>}
+          <span className="side-mark side-mark--old" aria-hidden="true">−</span>
+          {oldName && <span className="source-chip__side sr-only">Original:</span>}
           <span className="source-chip__name" dir="auto">{oldName ?? 'Original'}</span>
           <span className="source-chip__meta">
             {oldLines.toLocaleString()} {oldLines === 1 ? 'line' : 'lines'}
@@ -46,12 +50,26 @@ export function SourcesBar({
         <span className="sources-bar__arrow" aria-hidden="true">→</span>
 
         <span className="source-chip source-chip--new" title={newName ?? 'Changed text source'}>
-          {newName && <span className="source-chip__side">Changed:</span>}
+          <span className="side-mark side-mark--new" aria-hidden="true">+</span>
+          {newName && <span className="source-chip__side sr-only">Changed:</span>}
           <span className="source-chip__name" dir="auto">{newName ?? 'Changed'}</span>
           <span className="source-chip__meta">
             {newLines.toLocaleString()} {newLines === 1 ? 'line' : 'lines'}
           </span>
         </span>
+
+        {equalityLabel ? (
+          <span className="sources-bar__same" role="status">
+            <CheckIcon size={14} /> {equalityLabel}
+          </span>
+        ) : stats && (
+          <span className="diffstat" role="img" title="Lines added, removed and changed"
+            aria-label={`${stats.added} added, ${stats.removed} removed, ${stats.changed} changed`}>
+            <span className="diffstat__add">+{stats.added.toLocaleString()}</span>
+            <span className="diffstat__del">−{stats.removed.toLocaleString()}</span>
+            <span className="diffstat__mod">~{stats.changed.toLocaleString()}</span>
+          </span>
+        )}
       </div>
 
       <div className="sources-bar__actions">
@@ -89,9 +107,6 @@ export function SourcesBar({
           <span>Edit sources</span>
         </button>
       </div>
-      {equalityLabel && <span className="sources-bar__same" role="status">
-        <CheckIcon size={14} /> {equalityLabel}
-      </span>}
     </div>
   );
 }

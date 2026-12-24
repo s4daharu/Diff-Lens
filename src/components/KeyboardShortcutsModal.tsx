@@ -7,6 +7,7 @@ interface KeyboardShortcutsModalProps {
 }
 
 const SHORTCUTS = [
+  { key: 'Ctrl / ⌘ + Enter', desc: 'Compare, once both sources are ready' },
   { key: 'Ctrl / ⌘ + 1', desc: 'Switch to Side-by-Side view' },
   { key: 'Ctrl / ⌘ + 2', desc: 'Switch to Unified view' },
   { key: 'Ctrl / ⌘ + S', desc: 'Download .patch file' },
@@ -40,7 +41,7 @@ export function KeyboardShortcutsModal({
         <header className="modal-header">
           <div className="modal-title">
             <KeyboardIcon size={18} />
-            <h3 id="shortcuts-title">Keyboard Shortcuts</h3>
+            <h3 id="shortcuts-title">Keyboard shortcuts</h3>
           </div>
           <button
             type="button"

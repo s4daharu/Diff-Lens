@@ -1007,7 +1007,8 @@ check(
 // preset samples dropdown
 await page.getByRole('button', { name: 'Samples' }).click();
 await page.getByRole('group', { name: 'Sample comparisons', exact: true }).waitFor();
-await page.getByRole('button', { name: /API Config/ }).click();
+await page.getByRole('group', { name: 'Sample comparisons', exact: true })
+  .getByRole('button', { name: /API Config/ }).click();
 await discard().click();
 await page.waitForTimeout(600);
 await editSources();
@@ -1060,7 +1061,8 @@ check('shortcuts modal closes on Escape', modalClosed);
 // named comparison session round-trip
 await startNewTextDiff();
 await page.getByRole('button', { name: 'Samples' }).click();
-await page.getByRole('button', { name: /API Config/ }).click();
+await page.getByRole('group', { name: 'Sample comparisons', exact: true })
+  .getByRole('button', { name: /API Config/ }).click();
 await page.waitForSelector('.diff-view--side', { timeout: 5000 });
 await page.getByRole('tab', { name: 'Unified' }).click();
 await setViewOption('Wrap long lines', true);

@@ -47,7 +47,8 @@ interface DiffViewProps {
 
 const VIRTUALIZE_THRESHOLD = 800;
 const VIRTUAL_OVERSCAN_PX = 700;
-const BASE_ROW_HEIGHT = 21;
+// Matches --row-h in proofDeskResult.css.
+const BASE_ROW_HEIGHT = 22;
 const GAP_ROW_HEIGHT = 34;
 const GAP_REVEAL_STEP = 10;
 const EMPTY_HEIGHTS: ReadonlyMap<number, number> = new Map();
@@ -78,7 +79,7 @@ function estimateDiffRowHeight(
     if (!touchControls) return GAP_ROW_HEIGHT;
     return hasDirectionalGapControls(row.skipped) ? 74 : 54;
   }
-  const mergeHeight = hasMergeActions ? (touchControls ? 51 : 3) : 0;
+  const mergeHeight = hasMergeActions ? (touchControls ? 51 : 0) : 0;
   if (!wrap) return BASE_ROW_HEIGHT + mergeHeight;
 
   const longest = Math.max(row.oldLine?.length ?? 0, row.newLine?.length ?? 0);
@@ -942,10 +943,10 @@ function SideBySide({
       </p>
       <div className="diff-col-head">
         {lineNumbers && <span className="ln ln--head" />}
-        <span className="col-title col-title--old">Original</span>
+        <span className="col-title col-title--old"><i className="side-mark side-mark--old" aria-hidden="true">−</i>Original</span>
         <span className="diff-merge-heading" aria-hidden="true" />
         {lineNumbers && <span className="ln ln--head" />}
-        <span className="col-title col-title--new">Changed</span>
+        <span className="col-title col-title--new"><i className="side-mark side-mark--new" aria-hidden="true">+</i>Changed</span>
       </div>
       <div
         ref={scrollRef}

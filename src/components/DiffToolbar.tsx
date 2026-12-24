@@ -4,15 +4,8 @@ import { MenuCheck, ToolbarMenu } from './ToolbarMenu';
 import { SyntaxLanguageDialog } from './SyntaxLanguageDialog';
 import { SYNTAX_LANGUAGES, type LangId, type SyntaxLanguage } from '../lib/syntaxLanguages';
 import {
-  CloseIcon,
-  CopyIcon,
-  DownloadIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
-  FileCodeIcon,
-  ListIcon,
-  SearchIcon,
-  SlidersIcon,
+  ChevronDownIcon, ChevronUpIcon, CloseIcon, CopyIcon, DownloadIcon, EyeIcon, FilterIcon,
+  PanelIcon, RedoIcon, ReviewIcon, SearchIcon, ShareIcon, SplitViewIcon, UndoIcon, UnifiedViewIcon,
 } from './Icons';
 
 interface DiffToolbarProps {
@@ -187,7 +180,7 @@ export function DiffToolbar({
             className={`segmented__btn ${viewMode === 'side-by-side' ? 'segmented__btn--active' : ''}`}
             onClick={() => onViewModeChange('side-by-side')}
           >
-            {narrow ? 'Split' : 'Side by side'}
+            <SplitViewIcon size={14} />{narrow ? 'Split' : 'Side by side'}
           </button>
           <button
             type="button"
@@ -197,7 +190,7 @@ export function DiffToolbar({
             className={`segmented__btn ${viewMode === 'inline' ? 'segmented__btn--active' : ''}`}
             onClick={() => onViewModeChange('inline')}
           >
-            Unified
+            <UnifiedViewIcon size={14} />Unified
           </button>
         </div>
 
@@ -219,7 +212,7 @@ export function DiffToolbar({
 
         <div className="diff-toolbar__group">
           <button ref={searchButton} type="button"
-            className={`btn btn--small ${searchOpen ? 'btn--primary' : ''}`}
+            className={`btn btn--small ${searchOpen ? 'btn--on' : ''}`}
             onClick={onToggleSearch} title="Search within diff (Ctrl+F)" aria-label="Find in diff"
             aria-expanded={searchOpen}>
             <SearchIcon size={14} /><span>Find</span>
@@ -231,7 +224,7 @@ export function DiffToolbar({
             aria-label={activeFilters.length ? 'Active comparison filters' : 'Comparison filter controls'}>
             {activeFilters.length > 0 && <span className="sr-only">Ignoring: {activeFilters.join(', ')}</span>}
             <ToolbarMenu name="Comparison filters" label="Filters" icon={<>
-                <SlidersIcon size={14} />
+                <FilterIcon size={14} />
                 {activeFilters.length > 0 && <span className="proof-filter-count" aria-hidden="true">{activeFilters.length}</span>}
               </>}
               open={openMenu === 'filter'} onOpenChange={(open) => setOpenMenu(open ? 'filter' : null)}>
@@ -265,7 +258,7 @@ export function DiffToolbar({
             title={sidebarOpen ? 'Hide change outline and diff details' : 'Show change outline and diff details'}
             aria-label="Diff details"
           >
-            <ListIcon size={14} />
+            <PanelIcon size={14} />
             <span>Details</span>
           </button>
         </div>
@@ -277,29 +270,29 @@ export function DiffToolbar({
         >
           <button
             type="button"
-            className="btn btn--small"
+            className="btn btn--small btn--icon"
             onClick={onUndoMerge}
             disabled={!canUndoMerge}
             title="Undo last merge (Ctrl/⌘+Z)"
             aria-label="Undo merge"
           >
-            Undo
+            <UndoIcon size={15} />
           </button>
           <button
             type="button"
-            className="btn btn--small"
+            className="btn btn--small btn--icon"
             onClick={onRedoMerge}
             disabled={!canRedoMerge}
             title="Redo merge (Ctrl/⌘+Shift+Z or Ctrl/⌘+Y)"
             aria-label="Redo merge"
           >
-            Redo
+            <RedoIcon size={15} />
           </button>
         </div>
 
         <div className="diff-toolbar__spacer" />
 
-        <ToolbarMenu name="View options" label="View" icon={<SlidersIcon size={14} />}
+        <ToolbarMenu name="View options" label="View" icon={<EyeIcon size={14} />}
           open={openMenu === 'view'} onOpenChange={(open) => setOpenMenu(open ? 'view' : null)}>
           {(close) => <>
             <MenuCheck checked={hideUnchangedLines} onToggle={() => onHideUnchangedLinesChange(!hideUnchangedLines)}>
@@ -317,7 +310,7 @@ export function DiffToolbar({
           </>}
         </ToolbarMenu>
 
-        <ToolbarMenu name="Review tools" label="Review" icon={<ListIcon size={14} />}
+        <ToolbarMenu name="Review tools" label="Review" icon={<ReviewIcon size={14} />}
           open={openMenu === 'review'} onOpenChange={open => setOpenMenu(open ? 'review' : null)} right>
           {close => <>
             <button type="button" className="dropdown-item" role="menuitem" tabIndex={-1}
@@ -331,7 +324,7 @@ export function DiffToolbar({
           </>}
         </ToolbarMenu>
 
-        <ToolbarMenu name="Export options" label="Export" icon={<FileCodeIcon size={14} />}
+        <ToolbarMenu name="Export options" label="Export" icon={<ShareIcon size={14} />}
           open={openMenu === 'export'} onOpenChange={(open) => setOpenMenu(open ? 'export' : null)} right exportTrigger>
           {(close) => <>
               <div className="dropdown-header" aria-hidden="true">Source text</div>
@@ -347,13 +340,9 @@ export function DiffToolbar({
                   </button>
                 </div>
               ))}
-              <div className="dropdown-header" aria-hidden="true">Comparison</div>
+              <div className="dropdown-header" aria-hidden="true">Patch</div>
               {patchUnavailableReason &&
                 <p className="dropdown-header" role="status">{patchUnavailableReason}</p>}
-              <button type="button" className="dropdown-item" role="menuitem" tabIndex={-1}
-                onClick={() => { close(); onExportExcel(); }} disabled={!reportReady}>
-                <DownloadIcon size={14} /> Download Excel report
-              </button>
               <button
                 type="button"
                 className="dropdown-item"
@@ -395,6 +384,11 @@ export function DiffToolbar({
               >
                 <CopyIcon size={14} />
                 <span>{copiedMarkdown ? 'Copied Markdown!' : 'Copy as Markdown'}</span>
+              </button>
+              <div className="dropdown-header" aria-hidden="true">Report</div>
+              <button type="button" className="dropdown-item" role="menuitem" tabIndex={-1}
+                onClick={() => { close(); onExportExcel(); }} disabled={!reportReady}>
+                <DownloadIcon size={14} /> Download Excel report
               </button>
               <button
                 type="button"
@@ -438,6 +432,7 @@ export function DiffToolbar({
                 <DownloadIcon size={14} />
                 <span>Print / Save PDF — Inline</span>
               </button>
+              <div className="dropdown-header" aria-hidden="true">Comparison</div>
               <button
                 type="button"
                 className="dropdown-item"

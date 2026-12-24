@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { appInstall } from '../lib/appInstall';
-import { KeyboardIcon, MoonIcon, SunIcon } from './Icons';
+import { ChevronDownIcon, KeyboardIcon, LensMark, MoonIcon, PlusIcon, SunIcon } from './Icons';
 import { SAMPLE_PRESETS } from '../lib/sample';
 import type { SamplePreset } from '../lib/types';
 
@@ -62,30 +62,22 @@ export function Header({
   };
 
   const newDiff = (
-    <button type="button" className="btn btn--primary" onClick={onNewDiff}>
-      New diff
+    <button type="button" className="btn proof-shell__new" onClick={onNewDiff}>
+      <PlusIcon size={14} />New diff
     </button>
   );
   const themeToggle = (
-    <button ref={themeButton} type="button" className="btn btn--ghost"
+    <button ref={themeButton} type="button" className="btn btn--ghost btn--icon"
       onClick={onToggleTheme} title={themeLabel} aria-label={themeLabel}>
       {theme === 'dark' ? <SunIcon size={16} /> : <MoonIcon size={16} />}
-      <span className="proof-shell__label">
-        {theme === 'dark' ? 'Light' : 'Dark'}
-      </span>
     </button>
   );
 
   return (
     <header className="header header--proof-desk">
       <div className="header__brand">
-        <span className="proof-shell__mark" aria-hidden="true">±</span>
-        <div className="header__titles">
-          <span className="header__name">DiffLens</span>
-          <span className="header__tagline">
-            Local text comparison
-          </span>
-        </div>
+        <LensMark size={28} />
+        <span className="header__name">DiffLens</span>
       </div>
 
       <div className="header__actions">
@@ -157,7 +149,7 @@ export function Header({
                 aria-controls={samplesId}
               >
                 Samples
-                <span className="proof-shell__chevron" aria-hidden="true">▾</span>
+                <ChevronDownIcon size={13} className="proof-shell__chevron" />
               </button>
 
               <div id={samplesId}
@@ -197,14 +189,13 @@ export function Header({
           {onOpenShortcuts && (
             <button
               type="button"
-              className="btn btn--ghost proof-shell__shortcuts"
+              className="btn btn--ghost btn--icon proof-shell__shortcuts"
               onClick={onOpenShortcuts}
               title="Keyboard shortcuts (Press ?)"
               aria-label="Keyboard shortcuts"
               aria-haspopup="dialog"
             >
               <KeyboardIcon size={16} />
-              <span className="proof-shell__label">Shortcuts</span>
             </button>
           )}
 

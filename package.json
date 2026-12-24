@@ -13,6 +13,8 @@
     "test:pwa": "npm run build && node e2e/pwa.mjs && node e2e/pwaUpdate.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "diff": "^9.0.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",

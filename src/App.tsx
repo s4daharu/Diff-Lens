@@ -29,7 +29,7 @@ import {
   save,
   storageKeys,
 } from './lib/storage';
-import { SAMPLE_CHANGED, SAMPLE_ORIGINAL } from './lib/sample';
+import { SAMPLE_CHANGED, SAMPLE_ORIGINAL, SAMPLE_PRESETS } from './lib/sample';
 import { buildTextDiffXlsx, TEXT_DIFF_XLSX_MIME } from './lib/textDiffXlsx';
 import {
   applyContext,
@@ -478,6 +478,9 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     save(storageKeys.theme, theme);
+    // Installed windows paint their title bar with this; match the header.
+    document.querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', theme === 'dark' ? '#16181d' : '#ffffff');
   }, [theme]);
 
   useEffect(() => {
@@ -1975,22 +1978,42 @@ export default function App() {
         <main
           id="main-content"
           className="main main--landing"
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || !canStartComparison) return;
+            event.preventDefault();
+            void handleCompare();
+          }}
         >
           <section className="text-intro">
-            <p className="proof-desk__eyebrow">Local text workspace</p>
             <h1>Compare text</h1>
-            <p>Paste text or open two files. Your content stays on this device.</p>
+            <p>Add two versions to see exactly what changed. Nothing leaves this device.</p>
           </section>
+          <div className="compare-surface">
           <div className="panels">{inputPanels}</div>
           <div className="text-start">
-            <button type="button" className="btn btn--primary" disabled={!canStartComparison}
-              onClick={handleCompare}>Compare</button>
             <p className="text-start__hint" role="status">
               {canStartComparison ? 'Both sources are ready.' : hasAnySource
                 ? `Add the ${sourceReady.old ? 'changed' : 'original'} source to compare.`
                 : 'Add an original and a changed source to compare.'}
             </p>
+            <kbd className="text-start__key" aria-hidden="true">Ctrl/⌘ ↵</kbd>
+            <button type="button" className="btn btn--primary" disabled={!canStartComparison}
+              onClick={handleCompare}>Compare</button>
           </div>
+          </div>
+          <section className="starters" aria-labelledby="starters-title">
+            <h2 id="starters-title">Or try an example</h2>
+            <ul>
+              {SAMPLE_PRESETS.map((preset) => (
+                <li key={preset.id}>
+                  <button type="button" className="starter" onClick={() => { void handleSelectPreset(preset); }}>
+                    <span className="starter__name">{preset.label}</span>
+                    <span className="starter__kind">{preset.category}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
         </main>
       ) : (
         <main
@@ -2004,6 +2027,7 @@ export default function App() {
             oldName={fileNames.old}
             newName={fileNames.new}
             equalityLabel={equalityLabel}
+            stats={freshResult && result && !result.aborted ? result.stats : null}
             sessionName={displayName}
             saveStatus={saveStatus}
             onSave={handleQuickSave}
@@ -2155,7 +2179,8 @@ export default function App() {
 
       {globalDrag && (
         <div className="drop-overlay" aria-hidden="true">
-          Drop to compare — left half fills Original, right half fills Changed
+          <span className="drop-overlay__side drop-overlay__side--old">Drop as Original</span>
+          <span className="drop-overlay__side drop-overlay__side--new">Drop as Changed</span>
         </div>
       )}
 
@@ -2176,8 +2201,7 @@ export default function App() {
           {toastUndo && (
             <button
               type="button"
-              className="btn btn--small"
-              style={{ marginLeft: 4, background: '#fff', color: '#111' }}
+              className="btn btn--small toast__undo"
               onClick={() => {
                 const fn = toastUndo;
                 setToastUndo(null);

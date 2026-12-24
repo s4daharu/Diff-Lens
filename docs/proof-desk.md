@@ -1,12 +1,12 @@
 # Proof Desk
 
 Proof Desk is the desktop-first workspace for comparing text in DiffLens.
-Enter the original and changed text in the two editors, or choose a pair from
-**Samples**. Select **Compare** to see the result. The toolbar keeps view mode,
+Enter the original and changed text in the two editors, or choose an example
+below them or in **Samples**. Select **Compare** to see the result. The toolbar keeps view mode,
 change navigation, and **Find** visible.
 
 The comparison uses the full width by default. Select **Details** to open the
-Changes panel and jump to a change. At 1280 CSS pixels and above, the panel
+Diff details panel and jump to a change. At 1280 CSS pixels and above, the panel
 appears beside the diff. At smaller widths it opens as a dialog, or as a
 bottom sheet on phones. Narrow screens default to wrapped Unified view unless
 you choose different settings.

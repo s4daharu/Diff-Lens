@@ -242,10 +242,7 @@ export function DiffSidebar({
       }}
     >
       <div className="diff-sidebar__header">
-        <div>
-          <span className="proof-rail-eyebrow" id="diff-sidebar-title">Diff details</span>
-          <h2>Changes</h2>
-        </div>
+        <h2 id="diff-sidebar-title">Diff details</h2>
         <button
           type="button"
           data-dialog-focus

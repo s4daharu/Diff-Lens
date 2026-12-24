@@ -115,6 +115,34 @@ try {
   assert.equal(await sample.locator('.diff-view').getByText('current-workspace-only', { exact: true }).count(), 0);
   console.log('Proof Desk quick sample retires old result and reloads identically');
   await sampleContext.close();
+
+  const startContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const start = await startContext.newPage();
+  await start.goto(url);
+  const startOriginal = start.getByRole('textbox', { name: 'Original text', exact: true });
+  const startChanged = start.getByRole('textbox', { name: 'Changed text', exact: true });
+  await startOriginal.fill('one');
+  await startOriginal.press('Control+Enter');
+  assert.equal(await start.locator('.main--workspace').count(), 0, 'the shortcut waits for both sources');
+  await startChanged.fill('two');
+  await startChanged.press('Control+Enter');
+  await start.locator('.diff-view .diff-row').first().waitFor();
+  await start.getByRole('img', { name: '0 added, 0 removed, 1 changed', exact: true }).waitFor();
+  await startContext.close();
+
+  const exampleContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const example = await exampleContext.newPage();
+  await example.goto(url);
+  await example.getByRole('region', { name: 'Or try an example' })
+    .getByRole('button', { name: /^SQL Migration/ }).click();
+  await example.locator('.diff-view .diff-row').first().waitFor();
+  // One frame around the whole selected change, with its own colors intact.
+  await example.getByRole('button', { name: 'Next change', exact: true }).click();
+  const heights = await example.locator('.diff-row:not(.diff-row--gap)')
+    .evaluateAll(rows => [...new Set(rows.map(row => row.getBoundingClientRect().height))]);
+  assert.deepEqual(heights, [22], 'desktop rows share one height, matching the virtual estimate');
+  await exampleContext.close();
+  console.log('Proof Desk keyboard compare, examples and even row rhythm passed');
 } finally {
   await browser?.close();
   server.kill();

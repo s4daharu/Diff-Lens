@@ -6,8 +6,9 @@ source code, or logs side by side, merge changes, and export a patch or report.
 [Open DiffLens](https://s4daharu.github.io/Diff-Lens/)
 
 Paste your two versions into **Original text** and **Changed text**, or drop a
-text file into each editor. Then select **Compare**. To explore without your
-own files, open **Samples**.
+text file into each editor. Then select **Compare** or press `Ctrl/⌘ + Enter`.
+To explore without your own files, pick an example below the editors or open
+**Samples**.
 
 Comparisons run in your browser; DiffLens does not upload your inputs. Draft
 text and preferences stay in local browser storage, and saved comparisons live
@@ -82,6 +83,7 @@ export reports without a connection. [Offline storage and updates](docs/proof-de
 
 | Shortcut | Action |
 | --- | --- |
+| `Ctrl/⌘ + Enter` | Compare, once both sources are ready |
 | `Ctrl/⌘ + 1` | Side-by-side view |
 | `Ctrl/⌘ + 2` | Unified view |
 | `Ctrl/⌘ + S` | Download `.patch` |

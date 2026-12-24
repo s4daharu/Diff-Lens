@@ -65,22 +65,22 @@ const primaryTokens = new Map([...proofDesk.matchAll(/(--proof-(?:light|dark)-[a
 const token = (name: string) => primaryTokens.get(name) ?? '';
 const defaults = {
   light: {
-    added: ['#21252b', '#e6f2ed'],
-    removed: ['#21252b', '#fae9ec'],
-    changed: ['#21252b', '#fbf2da'],
-    'inline-added': ['#175248', '#c6e8db'],
-    'inline-removed': ['#842e3c', '#f3cfd6'],
-    'moved-from': ['#21252b', '#fae9ec'],
-    'moved-to': ['#21252b', '#e6f2ed'],
+    added: ['#16181d', '#ebf8f0'],
+    removed: ['#16181d', '#fdefef'],
+    changed: ['#16181d', '#fdf8ea'],
+    'inline-added': ['#0d5530', '#bfe9ce'],
+    'inline-removed': ['#8f1c26', '#f9cdcd'],
+    'moved-from': ['#16181d', '#fdefef'],
+    'moved-to': ['#16181d', '#ebf8f0'],
   },
   dark: {
-    added: ['#f0eee9', '#263a34'],
-    removed: ['#f0eee9', '#422b34'],
-    changed: ['#f0eee9', '#3b3325'],
-    'inline-added': ['#b5edda', '#315346'],
-    'inline-removed': ['#ffbcc7', '#593642'],
-    'moved-from': ['#f0eee9', '#422b34'],
-    'moved-to': ['#f0eee9', '#263a34'],
+    added: ['#eceef2', '#13261c'],
+    removed: ['#eceef2', '#2c181b'],
+    changed: ['#eceef2', '#242116'],
+    'inline-added': ['#a6efc4', '#1f4f35'],
+    'inline-removed': ['#ffc0c4', '#60282f'],
+    'moved-from': ['#eceef2', '#2c181b'],
+    'moved-to': ['#eceef2', '#13261c'],
   },
 } as const;
 for (const theme of ['light', 'dark'] as const) {

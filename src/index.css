@@ -10,76 +10,6 @@
   border: 0;
 }
 
-:root {
-  --font-sans:
-    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
-    Arial, sans-serif;
-  --font-mono:
-    ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono',
-    monospace;
-
-  --bg: #f4f6f9;
-  --bg-elev: #ffffff;
-  --bg-inset: #f8fafc;
-  --border: #e1e6ee;
-  --border-strong: #cbd4e0;
-  --text: #1b2433;
-  --text-muted: #667085;
-  --accent: #2563eb;
-  --accent-strong: #1d4ed8;
-
-  --add-bg: #e7f8ee;
-  --add-bg-strong: #c7f2d8;
-  --add-text: #1d7a45;
-  --add-border: #b5e7c8;
-  --del-bg: #fdecec;
-  --del-bg-strong: #f8cbcb;
-  --del-text: #c0392b;
-  --del-border: #f3c2c2;
-  --mod-bg: #fdf6d9;
-  --mod-bg-strong: #f8e9a8;
-  --mod-text: #8a6d1a;
-  --mod-border: #eedf9e;
-  --gap-bg: #eef1f6;
-
-  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
-  --shadow-md: 0 6px 24px rgba(16, 24, 40, 0.1);
-  --shadow-lg: 0 12px 32px rgba(16, 24, 40, 0.15);
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-}
-
-[data-theme='dark'] {
-  --bg: #0d1117;
-  --bg-elev: #161b22;
-  --bg-inset: #10151d;
-  --border: #2d3542;
-  --border-strong: #3d4654;
-  --text: #e6edf3;
-  --text-muted: #8b98a9;
-  --accent: #5391ff;
-  --accent-strong: #79a8ff;
-
-  --add-bg: #12291c;
-  --add-bg-strong: #1d4430;
-  --add-text: #7ee2a8;
-  --add-border: #2c5a41;
-  --del-bg: #2a1719;
-  --del-bg-strong: #4a2528;
-  --del-text: #ff9d95;
-  --del-border: #5a3033;
-  --mod-bg: #2b2410;
-  --mod-bg-strong: #453a1a;
-  --mod-text: #e5cd7c;
-  --mod-border: #55491f;
-  --gap-bg: #131a23;
-
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 6px 24px rgba(0, 0, 0, 0.5);
-  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.6);
-}
-
 * {
   box-sizing: border-box;
 }
@@ -102,9 +32,9 @@ body {
   z-index: 1000;
   padding: 8px 12px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   border-radius: var(--radius-sm);
-  font-weight: 700;
+  font-weight: 600;
   text-decoration: none;
 }
 .skip-link:focus {
@@ -1427,7 +1357,7 @@ body {
   width: 100%;
   min-width: 0;
   padding: 6px 7px;
-  font: 12px/1.35 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font: 12px/1.35 var(--font-mono);
   color: var(--text);
   background: var(--bg-elev);
   border: 1px solid var(--border-strong);
