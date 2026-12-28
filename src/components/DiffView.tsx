@@ -7,6 +7,7 @@ import type { MergeDirection } from '../lib/mergeSections';
 import { measureDiffColumns } from '../lib/diffColumns';
 import { buildVirtualOffsets, getVirtualRange } from '../lib/virtualRows';
 import { chooseReviewEntry, lineReviewTargets, unifiedLineReviewScope, type LineReviewTarget, type ReviewLineSide } from '../lib/lineReviewTargets';
+import { useLineSelection } from '../lib/lineSelection';
 import './diffLineReview.css';
 import { MergeButtons } from './MergeButtons';
 import {
@@ -644,7 +645,7 @@ const RowSide = memo(function RowSide({
     return (
       <>
         {lineNumbers && <span className="ln" />}
-        <span className="cell cell--empty" />
+        <span className="cell cell--empty" data-side={side} />
       </>
     );
   }
@@ -664,7 +665,7 @@ const RowSide = memo(function RowSide({
   return (
     <>
       {lineNumbers && <span className="ln">{num}</span>}
-      <span className="cell group-cell">
+      <span className="cell group-cell" data-side={side}>
         <span className="cell__text">
           <LineText line={line} spans={spans} tokens={getTokens?.(line)}
             search={search} activeMatch={activeMatch} />
@@ -691,8 +692,10 @@ function GapRow({
   onExpandGap,
   rowRef,
   id,
+  index,
 }: {
   row: DiffRow;
+  index: number;
   onExpandGap?: (start: number, end: number, count: number) => void;
   rowRef?: (node: HTMLDivElement | null) => void;
   id?: string;
@@ -709,7 +712,7 @@ function GapRow({
   };
 
   return (
-    <div ref={rowRef} id={id} className="diff-row diff-row--gap">
+    <div ref={rowRef} id={id} data-virtual-index={index} className="diff-row diff-row--gap">
       <div className="gap-content">
         {(!canExpand || directional) && <span className="gap-label">{countLabel} hidden</span>}
         {canExpand && (
@@ -913,6 +916,11 @@ function MinimapGutter({
   );
 }
 
+function sideLine(row: DiffRow, side: SearchSide | undefined) {
+  if (row.kind === 'gap') return null;
+  return side === 'new' ? row.newLine : row.oldLine;
+}
+
 function SideBySide({
   rows,
   wrap,
@@ -941,6 +949,7 @@ function SideBySide({
     [wrap, touchControls, hasMerge, sectionsAtStart],
   );
   const virtual = useVirtualWindow(rows, scrollRef, estimateHeight);
+  useLineSelection(scrollRef, rows, virtual, sideLine, true);
   useTextScroll(rows, scrollRef);
   const { scrollToIndex } = virtual;
 
@@ -1011,6 +1020,7 @@ function SideBySide({
             return row.kind === 'gap' ? (
               <GapRow
                 key={i}
+                index={i}
                 id={`diff-row-side-${i}`}
                 row={row}
                 onExpandGap={onExpandGap}
@@ -1033,6 +1043,7 @@ function SideBySide({
                   }
                 }}
                 data-diff-row-index={i}
+                data-virtual-index={i}
                 className={`diff-row diff-row--${row.kind}${
                   row.moveRole ? ` diff-row--moved-${row.moveRole}` : ''
                 } ${
@@ -1098,6 +1109,16 @@ interface InlineRenderRow {
   sign: string;
   subIndex: number;
   parentRowIndex: number;
+}
+
+/** The source an inline row shows. An unsigned second row is an equal line's other version. */
+function inlineSide(sign: string, subIndex: number): SearchSide {
+  return sign === '+' || (sign === '' && subIndex === 1) ? 'new' : 'old';
+}
+
+function inlineLine({ row, sign, subIndex }: InlineRenderRow) {
+  if (row.kind === 'gap') return null;
+  return inlineSide(sign, subIndex) === 'new' ? row.newLine : row.oldLine;
 }
 
 function InlineView({
@@ -1167,6 +1188,7 @@ function InlineView({
     [wrap, touchControls, hasMerge, sectionsAtStart],
   );
   const virtual = useVirtualWindow(expandedRows, scrollRef, estimateHeight);
+  useLineSelection(scrollRef, expandedRows, virtual, inlineLine);
   useTextScroll(rows, scrollRef);
   const { scrollToIndex } = virtual;
 
@@ -1268,6 +1290,7 @@ function InlineView({
               return (
                 <GapRow
                   key={i}
+                  index={i}
                   id={`diff-row-inline-p${parentRowIndex}-${subIndex}`}
                   row={row}
                   onExpandGap={onExpandGap}
@@ -1277,7 +1300,7 @@ function InlineView({
             }
 
             const changedRawEqual = sign === '' && row.oldLine !== row.newLine && !!search;
-            const side: SearchSide = sign === '+' || (changedRawEqual && subIndex === 1) ? 'new' : 'old';
+            const side = inlineSide(sign, subIndex);
             const oldNum = side === 'new' ? null : row.oldNum;
             const newNum = (sign === '-' || (changedRawEqual && side === 'old')) ? null : row.newNum;
             const line = side === 'new' ? row.newLine : row.oldLine;
@@ -1319,6 +1342,7 @@ function InlineView({
                   }
                 }}
                 data-diff-row-index={parentRowIndex}
+                data-virtual-index={i}
                 className={`diff-row diff-row--${kind}${row.kind === 'modified' ? ' diff-row--modified-part' : ''}${
                   row.moveRole ? ` diff-row--moved-${row.moveRole}` : ''
                 } ${

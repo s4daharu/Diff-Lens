@@ -1746,6 +1746,12 @@ body {
   position: relative;
 }
 
+/* The side a drag starts on owns the selection; see lib/lineSelection.ts. */
+.diff-scroll[data-select-side='old'] .cell[data-side='new'],
+.diff-scroll[data-select-side='new'] .cell[data-side='old'] {
+  user-select: none;
+}
+
 .group-cell {
   display: flex;
   justify-content: space-between;
